@@ -1,0 +1,32 @@
+name: Inspect BON STUDIO V6 source
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/inspect-source.yml'
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract project and locate model downloader
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -q BON_STUDIO_v6.zip -d extracted
+          mkdir -p inspection
+          find extracted -type f | sort > inspection/file-list.txt
+          grep -RniE 'DownloadManager|OkHttp|HttpURLConnection|URLConnection|Content-Range|Accept-Ranges|Range:|model.{0,30}download|download.{0,30}model|software caused connection abort' extracted --include='*.kt' --include='*.java' --include='*.xml' --include='*.gradle' --include='*.properties' > inspection/download-hits.txt || true
+          echo "=== PROJECT FILES ==="
+          sed -n '1,250p' inspection/file-list.txt
+          echo "=== MODEL DOWNLOAD MATCHES ==="
+          cat inspection/download-hits.txt
+          tar -czf inspection/source.tar.gz -C extracted .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BON-STUDIO-V6-source-inspection
+          path: inspection/
+          retention-days: 3
