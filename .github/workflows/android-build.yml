@@ -25,7 +25,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -fL --retry 5 --retry-all-errors --retry-delay 3 "https://codeload.github.com/Lanhak/BON_STUDIO/zip/refs/heads/main" -o repository.zip
+          curl -fL --retry 5 --retry-all-errors --retry-delay 3 "https://codeload.github.com/Lanhak/BON_STUDIO/zip/${GITHUB_SHA}" -o repository.zip
           mkdir repository
           unzip -q repository.zip -d repository
           cp repository/BON_STUDIO-main/BON_STUDIO_v6.zip .
@@ -87,7 +87,9 @@ jobs:
           python3 "$PATCH_SCRIPT"
           python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-online-whisper.py
           python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-korva-model.py
-          python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-audio-sync.py
+          AUDIO_SYNC_SCRIPT="$(find repository -type f -path "*/.github/scripts/patch-v6-audio-sync.py" -print -quit)"
+          if [ -z "$AUDIO_SYNC_SCRIPT" ]; then echo "::error::Audio sync patch script missing"; find repository -maxdepth 5 -type f | sort | head -100; exit 1; fi
+          python3 "$AUDIO_SYNC_SCRIPT"
           MODEL_INSTALLER="$PROJECT_DIR/app/src/main/java/com/bon/studio/engine/ModelInstaller.java"
           python3 - "$MODEL_INSTALLER" <<'PY'
           from pathlib import Path
