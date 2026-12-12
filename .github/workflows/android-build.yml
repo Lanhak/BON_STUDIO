@@ -58,6 +58,25 @@ jobs:
             exit 1
           fi
           PROJECT_DIR="$(dirname "$SETTINGS")"
+          APP_GRADLE="$PROJECT_DIR/app/build.gradle"
+          if [ -f "$APP_GRADLE" ]; then
+            python3 - "$APP_GRADLE" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          bad = "    ndk { abiFilters 'arm64-v8a' }"
+          good = "    defaultConfig { ndk { abiFilters 'arm64-v8a' } }"
+          if bad in s:
+              s = s.replace(bad, good, 1)
+              p.write_text(s)
+              print("Patched NDK abiFilters into defaultConfig")
+          elif good in s:
+              print("NDK abiFilters already correctly configured")
+          else:
+              raise SystemExit("Expected NDK abiFilters line not found; refusing unsafe patch")
+          PY
+          fi
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Android project: $PROJECT_DIR"
           echo "----- app/build.gradle -----"
@@ -84,8 +103,9 @@ jobs:
             if "${GRADLE[@]}" --no-daemon --stacktrace assembleDebug; then
               echo "::endgroup::"
               exit 0
+            else
+              result=$?
             fi
-            result=$?
             echo "::endgroup::"
             if [ "$attempt" -lt 4 ]; then
               delay=$((attempt * 30))
