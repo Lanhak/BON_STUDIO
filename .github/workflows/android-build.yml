@@ -16,11 +16,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 1
+      - name: Download repository archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 "https://codeload.github.com/Lanhak/BON_STUDIO/zip/refs/heads/main" -o repository.zip
+          mkdir repository
+          unzip -q repository.zip -d repository
+          cp repository/BON_STUDIO-main/BON_STUDIO_v6.zip .
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -38,7 +41,7 @@ jobs:
           test -s BON_STUDIO_v6.zip
           mkdir -p source
           unzip -q BON_STUDIO_v6.zip -d source
-          SETTINGS="$(find source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
+          SETTINGS="$(find source -type f \\( -name settings.gradle -o -name settings.gradle.kts \\) -print -quit)"
           if [ -z "$SETTINGS" ]; then
             echo "::error::No Gradle settings file found in BON_STUDIO_v6.zip"
             find source -maxdepth 5 -type f | sort | head -200
