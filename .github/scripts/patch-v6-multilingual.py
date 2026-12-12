@@ -51,11 +51,32 @@ insert = '''
         for(int k=0;k<targetLanguages.size();k++) {
             String target=targetLanguages.get(k);
             java.util.ArrayList<DialogueSegmenter.Segment> translated=new java.util.ArrayList<>();
+            int segmentIndex=0;
             for(DialogueSegmenter.Segment seg:original) {
-                DialogueSegmenter.Segment copy=new DialogueSegmenter.Segment(seg.startMs,seg.endMs,seg.sourceText);
-                copy.translatedText=GroqTranslator.translateLong(context,seg.sourceText,sourceLanguage,target);
+                segmentIndex++;
+                String sourceText=seg.sourceText==null?"":seg.sourceText.trim();
+                if(sourceText.isEmpty()) continue;
+                DialogueSegmenter.Segment copy=new DialogueSegmenter.Segment(seg.startMs,seg.endMs,sourceText);
+                String translatedText=null;
+                Exception lastTranslationError=null;
+                for(int attempt=1;attempt<=3;attempt++) {
+                    try {
+                        translatedText=GroqTranslator.translateLong(context,sourceText,sourceLanguage,target);
+                        if(translatedText!=null&&!translatedText.trim().isEmpty()) break;
+                        lastTranslationError=new IOException("Groq trả về bản dịch rỗng");
+                    } catch(Exception ex) { lastTranslationError=ex; }
+                    if(attempt<3) try { Thread.sleep(700L*attempt); } catch(InterruptedException ie) { Thread.currentThread().interrupt(); throw new IOException("Đã hủy khi chờ dịch lại",ie); }
+                }
+                if(translatedText==null||translatedText.trim().isEmpty()) {
+                    String reason=lastTranslationError==null?"phản hồi rỗng":lastTranslationError.getMessage();
+                    throw new IOException("Không có bản dịch cho ngôn ngữ "+target+" ở đoạn "+segmentIndex+"/"+original.size()+" sau 3 lần thử: "+reason,lastTranslationError);
+                }
+                copy.translatedText=translatedText.trim();
                 translated.add(copy);
+                int overall=25+(int)(60.0*(k+(segmentIndex/(double)original.size()))/targetLanguages.size());
+                report(progress,"Đang dịch "+target+" · đoạn "+segmentIndex+"/"+original.size(),overall);
             }
+            if(translated.size()!=original.size()) throw new IOException("Thiếu bản dịch "+target+": "+translated.size()+"/"+original.size()+" đoạn");
             File langDir=new File(base,target); if(!langDir.mkdirs()&&!langDir.isDirectory()) throw new IOException("Không tạo được thư mục cho "+target);
             File targetSrt=new File(langDir,"translated_"+target+".srt");
             writeUtf8(targetSrt,DialogueSegmenter.toSrt(translated,true));
