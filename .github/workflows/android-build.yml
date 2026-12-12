@@ -77,6 +77,9 @@ jobs:
               raise SystemExit("Expected NDK abiFilters line not found; refusing unsafe patch")
           PY
           fi
+          PATCH_SCRIPT="$(find repository -type f -path "*/.github/scripts/patch-v6-multilingual.py" -print -quit)"
+          if [ -z "$PATCH_SCRIPT" ]; then echo "::error::Multilingual patch script missing"; exit 1; fi
+          python3 "$PATCH_SCRIPT"
           MODEL_INSTALLER="$PROJECT_DIR/app/src/main/java/com/bon/studio/engine/ModelInstaller.java"
           python3 - "$MODEL_INSTALLER" <<'PY'
           from pathlib import Path
