@@ -38,3 +38,5 @@ jobs:
           name: BON-STUDIO-V6-source-inspection
           path: inspection/
           retention-days: 3
+
+# Trigger source inspection for online Whisper integration.
