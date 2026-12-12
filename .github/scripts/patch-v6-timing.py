@@ -25,6 +25,12 @@ public final class DubbingRenderPipeline {
     public static RenderResult render(Context context, Uri original,
             DubbingPrepPipeline.Result prep, String voice, float originalVolume,
             DubbingPrepPipeline.Progress progress) throws Exception {
+        return render(context,original,prep,voice,originalVolume,"vi",progress);
+    }
+
+    public static RenderResult render(Context context, Uri original,
+            DubbingPrepPipeline.Result prep, String voice, float originalVolume,
+            String targetLanguage, DubbingPrepPipeline.Progress progress) throws Exception {
         if (!ModelInstaller.isKorvaInstalled(context))
             throw new IOException("Model Korva chưa được tải đầy đủ trong Cài đặt");
         if (prep==null || prep.segments==null || prep.segments.isEmpty())
@@ -70,7 +76,7 @@ public final class DubbingRenderPipeline {
                         throw new IOException("Không còn khoảng thời gian để đặt lời thoại cuối video.");
 
                     if(part.exists()) part.delete();
-                    tts.synthesizeToWav(spoken.toString(),part,speed,16);
+                    tts.synthesizeToWav(spoken.toString(),part,speed,16,targetLanguage);
                     long actualMs=wavDurationMs(part);
                     if(actualMs<=availableMs) {
                         fitted=true;
