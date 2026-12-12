@@ -249,3 +249,22 @@ public final class DubbingAudioMixer {
 }
 ''')
 print("Installed timing-aware renderer and exact-duration mixer.")
+
+# Use 800 ms of silence as the dialogue split boundary (not audio deletion).
+segmenter = next(root.rglob("DialogueSegmenter.java"))
+segment_text = segmenter.read_text()
+import re
+updated, count = re.subn(
+    r'(DEFAULT_SILENCE_GAP_MS\\s*=\\s*)1500(L?)(\\s*;)',
+    r'\\g<1>800\\g<2>\\g<3>',
+    segment_text,
+    count=1
+)
+if count != 1:
+    if re.search(r'DEFAULT_SILENCE_GAP_MS\\s*=\\s*800L?\\s*;', segment_text):
+        print("Dialogue silence threshold already 800 ms")
+    else:
+        raise SystemExit("Could not safely find DEFAULT_SILENCE_GAP_MS=1500 in DialogueSegmenter.java")
+else:
+    segmenter.write_text(updated)
+    print("Changed dialogue silence split threshold: 1500 ms -> 800 ms")
