@@ -11,7 +11,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - name: Download repository archive without checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 5 --retry-all-errors --retry-delay 3 "https://codeload.github.com/Lanhak/BON_STUDIO/zip/refs/heads/main" -o repo.zip
+          mkdir repo
+          unzip -q repo.zip -d repo
+          cp repo/BON_STUDIO-main/BON_STUDIO_v6.zip .
       - name: Extract project and locate model downloader
         shell: bash
         run: |
