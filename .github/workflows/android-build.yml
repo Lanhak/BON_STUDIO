@@ -10,6 +10,7 @@ on:
       - '.github/scripts/patch-v6-multilingual.py'
       - '.github/scripts/patch-v6-online-whisper.py'
       - '.github/scripts/patch-v6-korva-model.py'
+      - '.github/scripts/patch-v6-timing.py'
       - '.github/scripts/WhisperOnlineEngine.java'
 
 permissions:
@@ -86,6 +87,7 @@ jobs:
           python3 "$PATCH_SCRIPT"
           python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-online-whisper.py
           python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-korva-model.py
+          python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-timing.py
           MODEL_INSTALLER="$PROJECT_DIR/app/src/main/java/com/bon/studio/engine/ModelInstaller.java"
           python3 - "$MODEL_INSTALLER" <<'PY'
           from pathlib import Path
