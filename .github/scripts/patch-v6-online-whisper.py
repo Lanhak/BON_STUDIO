@@ -38,7 +38,7 @@ whisper.write_text(s.replace(old,new,1))
 
 project=whisper.parents[4]
 engine=whisper.parent
-shutil.copyfile(".github/scripts/WhisperOnlineEngine.java",engine/"WhisperOnlineEngine.java")
+shutil.copyfile(Path(__file__).resolve().parent/"WhisperOnlineEngine.java",engine/"WhisperOnlineEngine.java")
 
 main=next(root.rglob("MainActivity.java"))
 s=main.read_text()
