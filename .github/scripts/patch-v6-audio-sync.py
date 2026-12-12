@@ -46,4 +46,15 @@ if old_call in r:
 elif "small Korva duration adjustment" not in r:
     raise SystemExit("TTS synthesis call marker not found; refusing unsafe patch")
 render.write_text(r, encoding="utf-8")
-print("Patched silence threshold to 800 ms and added bounded Korva timing adjustment (max 1.12x).")
+
+mixer = engine / "DubbingAudioMixer.java"
+m = mixer.read_text(encoding="utf-8")
+old_len = "long outSamples=Math.max(sourceSamples,requiredSamples);"
+new_len = "// Keep the dub track on the source timeline; never extend audio past the source duration.\n            long outSamples=sourceSamples;"
+if old_len in m:
+    m = m.replace(old_len, new_len, 1)
+elif new_len not in m:
+    raise SystemExit("Mixer output-duration marker not found; refusing unsafe patch")
+mixer.write_text(m, encoding="utf-8")
+
+print("Patched 800 ms silence grouping, bounded Korva timing adjustment, and source-length-locked audio timeline.")
