@@ -19,10 +19,10 @@ seg.write_text(s, encoding="utf-8")
 
 render = engine / "DubbingRenderPipeline.java"
 r = render.read_text(encoding="utf-8")
-old_call = """                tts.synthesizeToWav(text,part,1.0f,16);voiceFiles.add(part);"""
+old_call = """                tts.synthesizeToWav(text,part,1.0f,16,targetLanguage);voiceFiles.add(part);"""
 new_call = """                // First synthesize naturally. If the speech would run into the next
                 // source dialogue start, retry with a small Korva duration adjustment.
-                tts.synthesizeToWav(text,part,1.0f,16);
+                tts.synthesizeToWav(text,part,1.0f,16,targetLanguage);
                 if (i + 1 < prep.segments.size()) {
                     long availableMs = prep.segments.get(i + 1).startMs - seg.startMs - 80L;
                     if (availableMs > 0) {
@@ -35,7 +35,7 @@ new_call = """                // First synthesize naturally. If the speech would
                             // Keep voice natural: never exceed a modest 12% speed increase.
                             float adjustedSpeed = Math.min(1.12f, Math.max(1.0f, requiredSpeed));
                             if (adjustedSpeed > 1.005f) {
-                                tts.synthesizeToWav(text,part,adjustedSpeed,16);
+                                tts.synthesizeToWav(text,part,adjustedSpeed,16,targetLanguage);
                             }
                         }
                     }
