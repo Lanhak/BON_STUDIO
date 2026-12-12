@@ -44,7 +44,7 @@ insert = '''
         report(progress,"Đang tách âm thanh từ video",8); AndroidAudioDecoder.decodeToWav(context,video,wav);
         report(progress,"Whisper đang nhận dạng lời thoại (chỉ một lần)",25);
         String raw=WhisperEngine.transcribe(context,wav,sourceLanguage,2);
-        List<DialogueSegmenter.Segment> original=DialogueSegmenter.mergeBySilence(DialogueSegmenter.parseWhisper(raw));
+        List<DialogueSegmenter.Segment> original=splitIntoSentences(DialogueSegmenter.mergeBySilence(DialogueSegmenter.parseWhisper(raw)));
         if(original.isEmpty()) throw new IOException("Whisper không nhận dạng được lời thoại trong video");
         File src=new File(base,"source.srt"); writeUtf8(src,DialogueSegmenter.toSrt(original,false));
         java.util.ArrayList<Result> results=new java.util.ArrayList<>();
@@ -86,7 +86,46 @@ insert = '''
         return results;
     }
 '''
-marker = '    private static void writeUtf8(File f,String value)throws IOException'
+marker = '
+    private static java.util.List<DialogueSegmenter.Segment> splitIntoSentences(java.util.List<DialogueSegmenter.Segment> input) {
+        java.util.ArrayList<DialogueSegmenter.Segment> out=new java.util.ArrayList<>();
+        java.util.regex.Pattern sentencePattern=java.util.regex.Pattern.compile("[^.!?。！？]+[.!?。！？]*|[.!?。！？]+");
+        for(DialogueSegmenter.Segment seg:input) {
+            String source=seg.sourceText==null?"":seg.sourceText.trim();
+            if(source.isEmpty()) continue;
+            java.util.ArrayList<String> sentences=new java.util.ArrayList<>();
+            java.util.regex.Matcher matcher=sentencePattern.matcher(source);
+            while(matcher.find()) {
+                String sentence=matcher.group().trim();
+                if(sentence.isEmpty()) continue;
+                String[] words=sentence.split("\\s+");
+                if(words.length<=100) sentences.add(sentence);
+                else {
+                    StringBuilder chunk=new StringBuilder(); int count=0;
+                    for(String word:words) {
+                        if(count==100) { sentences.add(chunk.toString().trim()); chunk.setLength(0); count=0; }
+                        if(chunk.length()>0) chunk.append(' ');
+                        chunk.append(word); count++;
+                    }
+                    if(chunk.length()>0) sentences.add(chunk.toString().trim());
+                }
+            }
+            if(sentences.isEmpty()) sentences.add(source);
+            int total=0; for(String sentence:sentences) total+=Math.max(1,sentence.split("\\s+").length);
+            long duration=Math.max(0,seg.endMs-seg.startMs), cursor=seg.startMs;
+            int used=0;
+            for(int i=0;i<sentences.size();i++) {
+                int weight=Math.max(1,sentences.get(i).split("\\s+").length);
+                used+=weight;
+                long end=(i==sentences.size()-1)?seg.endMs:seg.startMs+(duration*used/total);
+                DialogueSegmenter.Segment piece=new DialogueSegmenter.Segment(cursor,end,sentences.get(i));
+                out.add(piece); cursor=end;
+            }
+        }
+        return out;
+    }
+
+    private static void writeUtf8(File f,String value)throws IOException'
 if marker not in s: raise SystemExit("prep insertion marker missing")
 s = s.replace(marker,insert+'\n'+marker,1)
 prep.write_text(s)
