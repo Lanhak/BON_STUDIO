@@ -87,8 +87,11 @@ jobs:
           PATCH_SCRIPT="$(find repository -type f -path "*/.github/scripts/patch-v6-multilingual.py" -print -quit)"
           if [ -z "$PATCH_SCRIPT" ]; then echo "::error::Multilingual patch script missing"; exit 1; fi
           python3 "$PATCH_SCRIPT"
-          python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-online-whisper.py
-          python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-korva-model.py
+          ONLINE_WHISPER_SCRIPT="$(find repository -type f -path "*/.github/scripts/patch-v6-online-whisper.py" -print -quit)"
+          KORVA_PATCH_SCRIPT="$(find repository -type f -path "*/.github/scripts/patch-v6-korva-model.py" -print -quit)"
+          if [ -z "$ONLINE_WHISPER_SCRIPT" ] || [ -z "$KORVA_PATCH_SCRIPT" ]; then echo "::error::Required patch script missing"; exit 1; fi
+          python3 "$ONLINE_WHISPER_SCRIPT"
+          python3 "$KORVA_PATCH_SCRIPT"
           AUDIO_SYNC_SCRIPT="$(find repository -type f -path "*/.github/scripts/patch-v6-audio-sync.py" -print -quit)"
           if [ -z "$AUDIO_SYNC_SCRIPT" ]; then echo "::error::Audio sync patch script missing"; find repository -maxdepth 5 -type f | sort | head -100; exit 1; fi
           python3 "$AUDIO_SYNC_SCRIPT"
