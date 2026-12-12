@@ -85,8 +85,6 @@ insert = '''
         }
         return results;
     }
-'''
-marker = '
     private static java.util.List<DialogueSegmenter.Segment> splitIntoSentences(java.util.List<DialogueSegmenter.Segment> input) {
         java.util.ArrayList<DialogueSegmenter.Segment> out=new java.util.ArrayList<>();
         java.util.regex.Pattern sentencePattern=java.util.regex.Pattern.compile("[^.!?。！？]+[.!?。！？]*|[.!?。！？]+");
@@ -125,7 +123,9 @@ marker = '
         return out;
     }
 
-    private static void writeUtf8(File f,String value)throws IOException'
+
+'''
+marker = '    private static void writeUtf8(File f,String value)throws IOException'
 if marker not in s: raise SystemExit("prep insertion marker missing")
 s = s.replace(marker,insert+'\n'+marker,1)
 prep.write_text(s)
