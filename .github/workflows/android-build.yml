@@ -78,10 +78,6 @@ jobs:
               raise SystemExit("Expected NDK abiFilters line not found; refusing unsafe patch")
           PY
           fi
-          echo "----- WhisperEngine source -----"
-          WHISPER_ENGINE="$(find source -type f -name WhisperEngine.java -print -quit)"
-          if [ -n "$WHISPER_ENGINE" ]; then sed -n '1,320p' "$WHISPER_ENGINE"; else echo "WhisperEngine.java not found"; fi
-          echo "----- end WhisperEngine source -----"
           PATCH_SCRIPT="$(find repository -type f -path "*/.github/scripts/patch-v6-multilingual.py" -print -quit)"
           if [ -z "$PATCH_SCRIPT" ]; then echo "::error::Multilingual patch script missing"; exit 1; fi
           python3 "$PATCH_SCRIPT"
