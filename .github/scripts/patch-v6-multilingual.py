@@ -65,7 +65,7 @@ insert = '''
         return results;
     }
 '''
-marker = '    private void writeUtf8(File f,String value)throws IOException'
+marker = '    private static void writeUtf8(File f,String value)throws IOException'
 if marker not in s: raise SystemExit("prep insertion marker missing")
 s = s.replace(marker,insert+'\n'+marker,1)
 prep.write_text(s)
