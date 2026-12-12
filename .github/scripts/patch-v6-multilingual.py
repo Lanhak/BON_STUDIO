@@ -70,6 +70,39 @@ if marker not in s: raise SystemExit("prep insertion marker missing")
 s = s.replace(marker,insert+'\n'+marker,1)
 prep.write_text(s)
 
+# Pass the selected language tag into Supertonic/Korva text normalization.
+tts = next(root.rglob("KorvaTtsEngine.java"))
+s = tts.read_text()
+old = """    public void synthesizeToWav(String text,File output,float speed,int steps) throws Exception {
+        if(text==null||text.trim().isEmpty())throw new IllegalArgumentException("Không có nội dung để đọc");"""
+new = """    public void synthesizeToWav(String text,File output,float speed,int steps) throws Exception {
+        synthesizeToWav(text,output,speed,steps,"vi");
+    }
+    public void synthesizeToWav(String text,File output,float speed,int steps,String language) throws Exception {
+        if(text==null||text.trim().isEmpty())throw new IllegalArgumentException("Không có nội dung để đọc");
+        if(language==null||!java.util.Arrays.asList("vi","en","ko","es","pt","fr").contains(language)) throw new IllegalArgumentException("Ngôn ngữ Korva chưa được hỗ trợ: "+language);"""
+if old not in s: raise SystemExit("Korva synthesize marker missing")
+s = s.replace(old,new,1)
+s = s.replace("inferChunk(normalizeText(chunk),speed,steps)","inferChunk(normalizeText(chunk,language),speed,steps)",1)
+s = s.replace("private String normalizeText(String text){", "private String normalizeText(String text,String language){",1)
+s = s.replace('return "<vi>"+s+"</vi>";', 'return "<"+language+">"+s+"</"+language+">";',1)
+tts.write_text(s)
+
+# Render each translated output with its own TTS language tag.
+render = next(root.rglob("DubbingRenderPipeline.java"))
+s = render.read_text()
+old = """    public static RenderResult render(Context context,Uri original,DubbingPrepPipeline.Result prep,String voice,float originalVolume,DubbingPrepPipeline.Progress progress)throws Exception{
+        if(!ModelInstaller.isKorvaInstalled(context))"""
+new = """    public static RenderResult render(Context context,Uri original,DubbingPrepPipeline.Result prep,String voice,float originalVolume,DubbingPrepPipeline.Progress progress)throws Exception{
+        return render(context,original,prep,voice,originalVolume,"vi",progress);
+    }
+    public static RenderResult render(Context context,Uri original,DubbingPrepPipeline.Result prep,String voice,float originalVolume,String targetLanguage,DubbingPrepPipeline.Progress progress)throws Exception{
+        if(!ModelInstaller.isKorvaInstalled(context))"""
+if old not in s: raise SystemExit("render signature marker missing")
+s = s.replace(old,new,1)
+s = s.replace("tts.synthesizeToWav(text,part,1.0f,16);", "tts.synthesizeToWav(text,part,1.0f,16,targetLanguage);",1)
+render.write_text(s)
+
 # UI: ten voice choices, multi-select output languages, one MP4 per language.
 s = main.read_text()
 s = s.replace('heading("Tạo video", "Một quy trình từ video gốc đến MP4 lồng tiếng Việt");',
@@ -79,8 +112,8 @@ old = '''        c.addView(text("NGÔN NGỮ ĐẦU RA",12,MUTED,true));TextView
         String[] voiceLabels={"Giọng nữ · Phương Linh","Giọng nam · Hoàng Nam"};String[] voiceIds={"phuong_linh","hoang_nam"};
         voice.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,voiceLabels));c.addView(voice,lp(-1,dp(48)));'''
 new = '''        c.addView(text("NGÔN NGỮ ĐẦU RA · CÓ THỂ CHỌN NHIỀU",12,MUTED,true));
-        String[] targetLabels={"Tiếng Việt (vi)","English (en)","中文 (zh)","日本語 (ja)","한국어 (ko)","ไทย (th)","Français (fr)","Español (es)","Русский (ru)","Deutsch (de)","Português (pt)","العربية (ar)"};
-        String[] targetCodes={"vi","en","zh","ja","ko","th","fr","es","ru","de","pt","ar"};
+        String[] targetLabels={"Tiếng Việt (vi)","English (en)","한국어 (ko)","Español (es)","Português (pt)","Français (fr)"};
+        String[] targetCodes={"vi","en","ko","es","pt","fr"};
         boolean[] targetChecked=new boolean[targetCodes.length]; targetChecked[0]=true;
         ArrayList<String> selectedTargets=new ArrayList<>(); selectedTargets.add("vi");
         TextView targetSummary=text("Tiếng Việt (vi)",14,Color.WHITE,true);targetSummary.setPadding(dp(12),dp(14),dp(12),dp(14));targetSummary.setBackground(roundDrawable(0xFF10212B,10,0xFF35515D));c.addView(targetSummary,lp(-1,-2));
@@ -117,7 +150,7 @@ new = '''            if(selectedTargets.isEmpty()){toast("Hãy chọn ít nhất
                     for(DubbingPrepPipeline.Result prep:preps){
                         final int current=index+1;final int total=preps.size();final String language=targets.get(index);
                         runOnUiThread(()->{progressText.setText("Đang tạo video "+language+" ("+current+"/"+total+")");progress.setProgress(25+(current-1)*70/total);});
-                        DubbingRenderPipeline.RenderResult rendered=DubbingRenderPipeline.render(this,inputUri,prep,voiceId,originalVolume,(stage,pct)->runOnUiThread(()->{progressText.setText(language+" · "+stage);progress.setProgress(25+(current-1)*70/total+pct*70/total/100);}));
+                        DubbingRenderPipeline.RenderResult rendered=DubbingRenderPipeline.render(this,inputUri,prep,voiceId,originalVolume,language,(stage,pct)->runOnUiThread(()->{progressText.setText(language+" · "+stage);progress.setProgress(25+(current-1)*70/total+pct*70/total/100);}));
                         File outMp4=new File(libraryDir(),"BON_DUBBED_"+language+"_"+System.currentTimeMillis()+".mp4");
                         File outWav=new File(libraryDir(),"BON_AUDIO_"+language+"_"+System.currentTimeMillis()+".wav");
                         File outSrc=new File(libraryDir(),"SOURCE_"+language+"_"+System.currentTimeMillis()+".srt");
