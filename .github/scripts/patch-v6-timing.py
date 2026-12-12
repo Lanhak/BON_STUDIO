@@ -92,8 +92,24 @@ public final class DubbingRenderPipeline {
                         speed=LAST_RESORT_SPEED;
                         continue;
                     }
-                    throw new IOException("Đoạn thoại cuối dài hơn thời gian còn lại của video ("+
-                            actualMs+" ms / "+availableMs+" ms). Không cắt cụt lời; hãy rút gọn bản dịch.");
+                    // Borrow unused silence immediately before this segment before failing.
+                    // Never move earlier than the end of the previously rendered voice.
+                    long previousEndMs=0;
+                    if(!voiceFiles.isEmpty()) {
+                        int prev=voiceFiles.size()-1;
+                        previousEndMs=timeline.get(prev).startMs+wavDurationMs(voiceFiles.get(prev));
+                    }
+                    long earliestStartMs=previousEndMs+SAFETY_GAP_MS;
+                    long shiftRoomMs=Math.max(0,start-earliestStartMs);
+                    long requiredShiftMs=Math.max(1,actualMs-availableMs+20L);
+                    if(shiftRoomMs>0) {
+                        long shiftMs=Math.min(shiftRoomMs,requiredShiftMs);
+                        start-=shiftMs;
+                        continue;
+                    }
+                    throw new IOException("Không thể đặt trọn lời thoại đoạn cuối: cần "+actualMs+
+                            " ms, còn "+availableMs+" ms và không còn khoảng trống trước đó để dời câu. "+
+                            "Hãy rút gọn bản dịch; hệ thống không cắt cụt lời.");
                 }
 
                 DialogueSegmenter.Segment scheduled =
