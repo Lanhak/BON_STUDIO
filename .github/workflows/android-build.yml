@@ -43,15 +43,21 @@ jobs:
           test -s BON_STUDIO_v6.zip
           mkdir -p source
           unzip -q BON_STUDIO_v6.zip -d source
-          SETTINGS="$(find source -type f \\( -name settings.gradle -o -name settings.gradle.kts \\) -print -quit)"
+          SETTINGS="$(find source -type f -name settings.gradle -print -quit)"
+          if [ -z "$SETTINGS" ]; then
+            SETTINGS="$(find source -type f -name settings.gradle.kts -print -quit)"
+          fi
           if [ -z "$SETTINGS" ]; then
             echo "::error::No Gradle settings file found in BON_STUDIO_v6.zip"
-            find source -maxdepth 5 -type f | sort | head -200
+            echo "Files extracted from archive:"
+            find source -maxdepth 7 -type f | sort | head -300
             exit 1
           fi
           PROJECT_DIR="$(dirname "$SETTINGS")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Android project: $PROJECT_DIR"
+          echo "Gradle wrapper:"
+          find "$PROJECT_DIR" -maxdepth 2 -name gradlew -type f -print
 
       - name: Build debug APK
         shell: bash
