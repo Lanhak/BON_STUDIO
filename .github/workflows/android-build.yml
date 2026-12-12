@@ -7,6 +7,7 @@ on:
     paths:
       - 'BON_STUDIO_v6.zip'
       - '.github/workflows/android-build.yml'
+      - '.github/scripts/patch-v6-multilingual.py'
 
 permissions:
   contents: read
