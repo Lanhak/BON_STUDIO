@@ -31,7 +31,7 @@ jobs:
           sed -n '1,250p' inspection/file-list.txt
           echo "=== MODEL DOWNLOAD MATCHES ==="
           cat inspection/download-hits.txt
-          find extracted -type f \( -name 'WhisperEngine.java' -o -name 'GroqTranslator.java' -o -name 'DubbingPrepPipeline.java' -o -name 'AndroidAudioDecoder.java' \) -print -exec sh -c 'echo "===== $1 ====="; sed -n "1,300p" "$1"' _ {} \; > inspection/asr-source.txt
+          find extracted -type f \( -name 'WhisperEngine.java' -o -name 'GroqTranslator.java' -o -name 'DubbingPrepPipeline.java' -o -name 'AndroidAudioDecoder.java' -o -name 'ModelInstaller.java' -o -name 'KorvaTtsEngine.java' \) -print -exec sh -c 'echo "===== $1 ====="; sed -n "1,300p" "$1"' _ {} \; > inspection/asr-source.txt
           tar -czf inspection/source.tar.gz -C extracted .
       - uses: actions/upload-artifact@v4
         with:
@@ -39,4 +39,4 @@ jobs:
           path: inspection/
           retention-days: 3
 
-# Trigger source inspection for online Whisper integration.
+# Inspect model loading and ONNX asset handling.
