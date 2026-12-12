@@ -9,6 +9,7 @@ on:
       - '.github/workflows/android-build.yml'
       - '.github/scripts/patch-v6-multilingual.py'
       - '.github/scripts/patch-v6-online-whisper.py'
+      - '.github/scripts/patch-v6-korva-model.py'
       - '.github/scripts/WhisperOnlineEngine.java'
 
 permissions:
@@ -84,6 +85,7 @@ jobs:
           if [ -z "$PATCH_SCRIPT" ]; then echo "::error::Multilingual patch script missing"; exit 1; fi
           python3 "$PATCH_SCRIPT"
           python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-online-whisper.py
+          python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-korva-model.py
           MODEL_INSTALLER="$PROJECT_DIR/app/src/main/java/com/bon/studio/engine/ModelInstaller.java"
           python3 - "$MODEL_INSTALLER" <<'PY'
           from pathlib import Path
