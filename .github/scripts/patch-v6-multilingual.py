@@ -11,9 +11,9 @@ s = groq.read_text()
 # Reduce reserved completion tokens to lower TPM pressure.
 s = s.replace('body.put("max_completion_tokens",2048);','body.put("max_completion_tokens",Math.min(384,Math.max(128,text.length()*2)));',1)
 s = s.replace('    private GroqTranslator() {}','    private GroqTranslator() {}\n    private static final ThreadLocal<Integer> RATE_RETRIES=new ThreadLocal<Integer>() { @Override protected Integer initialValue() { return 0; } };\n    private static long LAST_REQUEST_AT=0L;\n    private static synchronized void paceRequests() throws InterruptedException { long wait=4000L-(System.currentTimeMillis()-LAST_REQUEST_AT); if(wait>0) Thread.sleep(wait); LAST_REQUEST_AT=System.currentTimeMillis(); }',1)
-old_http = '''String response=bytes.toString("UTF-8");String retryAfterHeader=con.getHeaderField("Retry-After");con.disconnect();if(code<200||code>=300)throw new IOException("Groq HTTP "+code+": "+response);
+old_http = '''String response=bytes.toString("UTF-8");con.disconnect();if(code<200||code>=300)throw new IOException("Groq HTTP "+code+": "+response);
         return new JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim();'''
-new_http = '''String response=bytes.toString("UTF-8");con.disconnect();
+new_http = '''String response=bytes.toString("UTF-8");String retryAfterHeader=con.getHeaderField("Retry-After");con.disconnect();
         if(code==429) {
             int attempt=RATE_RETRIES.get();
             if(attempt>=6){RATE_RETRIES.set(0);throw new IOException("Groq HTTP 429 sau 7 lần thử: "+response);}
