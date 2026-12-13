@@ -9,7 +9,11 @@ groq = next(root.rglob("GroqTranslator.java"))
 # Groq target-language support.
 s = groq.read_text()
 # Reduce reserved completion tokens to lower TPM pressure.
-s = s.replace('body.put("max_completion_tokens",2048);','body.put("max_completion_tokens",Math.min(384,Math.max(128,text.length()*2)));',1)
+old_token_line = 'body.put("max_completion_tokens",2048);'
+if old_token_line not in s: raise SystemExit("Không tìm thấy giới hạn token gốc; dừng để tránh build sai")
+s = s.replace(old_token_line,'body.put("max_completion_tokens",256);',1)
+if 'body.put("max_completion_tokens",2048);' in s: raise SystemExit("Vẫn còn giới hạn token 2048")
+
 s = s.replace('    private GroqTranslator() {}','    private GroqTranslator() {}\n    private static final ThreadLocal<Integer> RATE_RETRIES=new ThreadLocal<Integer>() { @Override protected Integer initialValue() { return 0; } };\n    private static long LAST_REQUEST_AT=0L;\n    private static synchronized void paceRequests() throws InterruptedException { long wait=4000L-(System.currentTimeMillis()-LAST_REQUEST_AT); if(wait>0) Thread.sleep(wait); LAST_REQUEST_AT=System.currentTimeMillis(); }',1)
 old_http = '''String response=bytes.toString("UTF-8");con.disconnect();if(code<200||code>=300)throw new IOException("Groq HTTP "+code+": "+response);
         return new JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim();'''
@@ -84,7 +88,7 @@ insert = '''
                 DialogueSegmenter.Segment copy=new DialogueSegmenter.Segment(seg.startMs,seg.endMs,sourceText);
                 String translatedText=null;
                 Exception lastTranslationError=null;
-                for(int attempt=1;attempt<=3;attempt++) {
+                for(int attempt=1;attempt<=8;attempt++) {
                     try {
                         translatedText=GroqTranslator.translateLong(context,sourceText,sourceLanguage,target);
                         if(translatedText!=null&&!translatedText.trim().isEmpty()) break;
@@ -92,9 +96,17 @@ insert = '''
                     } catch(Exception ex) {
                         lastTranslationError=ex;
                         String errorText=ex.getMessage()==null?"":ex.getMessage();
-                        if(errorText.contains("Groq HTTP 429")) break;
+                        if(errorText.contains("Groq HTTP 429")) {
+                            long waitMs=20000L;
+                            java.util.regex.Matcher rate=java.util.regex.Pattern.compile("try again in ([0-9]+(?:\\\\.[0-9]+)?)s",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(errorText);
+                            if(rate.find()) try { waitMs=(long)(Double.parseDouble(rate.group(1))*1000)+1500L; } catch(Exception ignored) {}
+                            waitMs=Math.max(3000L,Math.min(120000L,waitMs));
+                            report(progress,"Groq giới hạn TPM · chờ "+(waitMs/1000)+" giây rồi thử lại đoạn "+segmentIndex+"/"+original.size(),25+(int)(60.0*(k+(segmentIndex/(double)original.size()))/targetLanguages.size()));
+                            try { Thread.sleep(waitMs); } catch(InterruptedException ie) { Thread.currentThread().interrupt(); throw new IOException("Đã hủy khi chờ Groq hết giới hạn TPM",ie); }
+                        } else if(attempt<8) {
+                            try { Thread.sleep(Math.min(8000L,1000L*attempt)); } catch(InterruptedException ie) { Thread.currentThread().interrupt(); throw new IOException("Đã hủy khi chờ dịch lại",ie); }
+                        }
                     }
-                    if(attempt<3) try { Thread.sleep(700L*attempt); } catch(InterruptedException ie) { Thread.currentThread().interrupt(); throw new IOException("Đã hủy khi chờ dịch lại",ie); }
                 }
                 if(translatedText==null||translatedText.trim().isEmpty()) {
                     String reason=lastTranslationError==null?"phản hồi rỗng":lastTranslationError.getMessage();
