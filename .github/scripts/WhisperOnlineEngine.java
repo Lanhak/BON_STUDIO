@@ -14,6 +14,22 @@ public final class WhisperOnlineEngine {
     public interface Progress { void onChunk(int current,int total); }
     private WhisperOnlineEngine() {}
 
+    public static String testConnection(Context context)throws Exception {
+        if(!GroqTranslator.hasKey(context)) throw new IOException("Chưa lưu Groq API key.");
+        String key=GroqTranslator.apiKey(context);
+        File probe=new File(context.getCacheDir(),"bon_groq_whisper_probe.wav");
+        try(RandomAccessFile out=new RandomAccessFile(probe,"rw")) {
+            out.setLength(0);header(out,RATE*2L);
+            byte[] silence=new byte[8192];long left=RATE*2L;
+            while(left>0){int n=(int)Math.min(silence.length,left);out.write(silence,0,n);left-=n;}
+            out.getFD().sync();
+        }
+        try {
+            requestWithRetry(probe,key,"",1,1);
+            return "Whisper API online OK · "+MODEL;
+        } finally { if(probe.exists())probe.delete(); }
+    }
+
     public static String transcribe(Context context,File wav,String language)throws Exception {
         return transcribe(context,wav,language,null);
     }
