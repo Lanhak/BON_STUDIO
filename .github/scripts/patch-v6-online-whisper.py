@@ -5,7 +5,8 @@ root=Path("source")
 groq=next(root.rglob("GroqTranslator.java"))
 s=groq.read_text()
 marker="    public static boolean hasKey(Context c) {"
-if marker not in s: raise SystemExit("Groq hasKey marker missing")
+if marker not in s:
+    raise SystemExit("Groq hasKey marker missing")
 if "public static String apiKey(Context c)" not in s:
     s=s.replace(marker,"    public static String apiKey(Context c) throws Exception { return readKey(c); }\n"+marker,1)
 groq.write_text(s)
@@ -20,32 +21,44 @@ old='''        File model = new File(context.getFilesDir(), "models/whisper/ggml
         if (result.startsWith("ERROR|")) throw new IllegalStateException(result.substring(6));
         return result;'''
 new='''        if (!wav.isFile()) throw new IllegalArgumentException("Không tìm thấy tệp WAV");
-        Exception onlineFailure=null;
-        if (GroqTranslator.hasKey(context)) {
-            try { return WhisperOnlineEngine.transcribe(context,wav,language); }
-            catch (Exception ex) { onlineFailure=ex; android.util.Log.w("BONWhisper","Whisper online failed; switching to offline",ex); }
-        }
-        File model = new File(context.getFilesDir(), "models/whisper/ggml-base.bin");
-        if (!model.isFile() || model.length() < 100_000_000L) {
-            if(onlineFailure!=null) throw new IllegalStateException("Whisper online lỗi ("+onlineFailure.getMessage()+") và model offline chưa cài.");
-            throw new IllegalStateException("Chưa cài model Whisper. Mở Cài đặt và tải model trước.");
-        }
-        String result = transcribeNative(model.getAbsolutePath(), wav.getAbsolutePath(), language, threads);
-        if (result.startsWith("ERROR|")) throw new IllegalStateException(result.substring(6));
-        return result;'''
-if old not in s: raise SystemExit("WhisperEngine body marker missing")
-whisper.write_text(s.replace(old,new,1))
+        if (!GroqTranslator.hasKey(context))
+            throw new IllegalStateException("Whisper online chưa chạy: chưa lưu Groq API key. Vào Cài đặt → API Groq và nhập key.");
+        try {
+            return WhisperOnlineEngine.transcribe(context,wav,language,
+                (current,total)->android.util.Log.i("BONWhisper","Groq Whisper chunk "+current+"/"+total));
+        } catch (Exception ex) {
+            throw new IllegalStateException("WHISPER ONLINE THẤT BẠI: "+(ex.getMessage()==null?ex.toString():ex.getMessage()),ex);
+        }'''
+if old in s:
+    s=s.replace(old,new,1)
+elif "WhisperOnlineEngine.transcribe(context,wav,language" not in s:
+    raise SystemExit("WhisperEngine body marker missing; source has unexpected implementation")
+whisper.write_text(s)
 
-project=whisper.parents[4]
 engine=whisper.parent
 shutil.copyfile(Path(__file__).resolve().parent/"WhisperOnlineEngine.java",engine/"WhisperOnlineEngine.java")
 
+pipeline=next(root.rglob("DubbingPrepPipeline.java"))
+s=pipeline.read_text()
+old='''        report(progress,"Whisper đang nhận dạng lời thoại (xử lý theo chunk 10 phút)",25);String raw=WhisperEngine.transcribe(context,wav,sourceLanguage,2);'''
+new='''        report(progress,"Đang gửi âm thanh lên Groq Whisper online",9);
+        String raw=WhisperOnlineEngine.transcribe(context,wav,sourceLanguage,(current,total)->{
+            int pct=9+(int)(16.0*current/Math.max(1,total));
+            report(progress,"Groq Whisper online · đoạn "+current+"/"+total,pct);
+        });'''
+if old in s:
+    s=s.replace(old,new,1)
+elif "Groq Whisper online · đoạn" not in s:
+    raise SystemExit("DubbingPrepPipeline Whisper call anchor missing")
+pipeline.write_text(s)
+
 main=next(root.rglob("MainActivity.java"))
 s=main.read_text()
-s=s.replace("Chọn video, nhận dạng lời nói ngoại tuyến và dịch bằng Groq. Kết quả phụ đề được lưu trong Thư viện.","Chọn video, Whisper online qua Groq trước; nếu mạng hoặc hạn mức lỗi sẽ tự chuyển sang Whisper offline. Kết quả được lưu trong Thư viện.",1)
-s=s.replace("Whisper.cpp","Whisper online / offline",1)
-s=s.replace("Nhận dạng giọng nói trên thiết bị","Ưu tiên Whisper online; tự dự phòng offline",1)
-s=s.replace("Nhập API key một lần. Key được mã hóa bằng Android Keystore trên thiết bị.","Nhập Groq API key một lần. Key dùng cho Whisper online và dịch; được mã hóa bằng Android Keystore. Hạn mức miễn phí do Groq quy định.",1)
-s=s.replace("Video  →  Whisper  →  Gom câu thoại  →  Groq  →  SRT","Video → Whisper online (ưu tiên) / offline (dự phòng) → Gom câu thoại → Groq dịch → SRT",1)
+s=s.replace("Chọn video, nhận dạng lời nói ngoại tuyến và dịch bằng Groq. Kết quả phụ đề được lưu trong Thư viện.",
+            "Chọn video, nhận dạng lời thoại trực tuyến bằng Groq Whisper và dịch bằng Groq. Cần có mạng và API key Groq.")
+s=s.replace("Ưu tiên Whisper online; tự dự phòng offline",
+            "Whisper online qua Groq · cần Internet và API key")
+s=s.replace("Video → Whisper online (ưu tiên) / offline (dự phòng) → Gom câu thoại → Groq dịch → SRT",
+            "Video → Groq Whisper online → Gom câu thoại → Groq dịch → SRT")
 main.write_text(s)
-print("Applied online Whisper with automatic offline fallback.")
+print("Applied strict online Whisper, 2-minute chunks, visible chunk progress and explicit errors.")
