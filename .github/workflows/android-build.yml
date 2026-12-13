@@ -11,6 +11,7 @@ on:
       - '.github/scripts/patch-v6-online-whisper.py'
       - '.github/scripts/patch-v6-korva-model.py'
       - '.github/scripts/patch-v6-timing.py'
+      - '.github/scripts/patch-v6-download-models.py'
       - '.github/scripts/WhisperOnlineEngine.java'
 
 permissions:
@@ -88,101 +89,7 @@ jobs:
           python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-online-whisper.py
           python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-korva-model.py
           python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-timing.py
-          MODEL_INSTALLER="$PROJECT_DIR/app/src/main/java/com/bon/studio/engine/ModelInstaller.java"
-          python3 - "$MODEL_INSTALLER" <<'PY'
-          from pathlib import Path
-          import sys
-          p = Path(sys.argv[1])
-          s = p.read_text()
-          start = s.find("    private static void download(")
-          end = s.find("    private static String digest(", start)
-          if start < 0 or end < 0:
-              raise SystemExit("ModelInstaller download method markers not found; refusing unsafe patch")
-          method = r'''    private static void download(String url,File target,String label,Listener l,String sha1) throws Exception {
-              boolean voiceStyle=target.getParentFile()!=null&&target.getParentFile().getName().equals("voice_styles");
-              long minimum=target.getName().equals("ggml-base.bin")?100_000_000L:target.getName().equals("vector_estimator.onnx")?200_000_000L:voiceStyle?100_000L:target.getName().endsWith(".json")?1000L:50_000L;
-              if(target.isFile() && target.length()>minimum) { l.onProgress(label,100); return; }
-              File part=new File(target.getParentFile(),target.getName()+".part");
-              long expectedTotal=-1L;
-              boolean completed=false;
-              for(int attempt=1;attempt<=5&&!completed;attempt++) {
-                  HttpURLConnection con=null;
-                  try {
-                      long offset=part.isFile()?part.length():0L;
-                      con=(HttpURLConnection)new URL(url).openConnection();
-                      con.setConnectTimeout(30000);
-                      con.setReadTimeout(60000);
-                      con.setInstanceFollowRedirects(true);
-                      con.setRequestProperty("User-Agent","BON-STUDIO-Android/1.0");
-                      if(offset>0) con.setRequestProperty("Range","bytes="+offset+"-");
-                      int code=con.getResponseCode();
-                      if(code==416) {
-                          con.disconnect(); con=null;
-                          if(part.exists()) part.delete();
-                          if(attempt==5) throw new IOException(label+": máy chủ từ chối tiếp tục tải (HTTP 416)");
-                          Thread.sleep(Math.min(15000L,1000L<<(attempt-1)));
-                          continue;
-                      }
-                      if(code==408||code==429||code>=500) {
-                          if(attempt==5) throw new IOException(label+": HTTP "+code+" sau 5 lần thử");
-                          con.disconnect(); con=null;
-                          Thread.sleep(Math.min(15000L,1000L<<(attempt-1)));
-                          continue;
-                      }
-                      if(code==206) {
-                          String range=con.getHeaderField("Content-Range");
-                          if(range==null||!range.startsWith("bytes ")) throw new IOException(label+": Content-Range không hợp lệ");
-                          String bounds=range.substring(6).split("/",2)[0];
-                          long rangeStart=Long.parseLong(bounds.split("-",2)[0]);
-                          if(rangeStart!=offset) {
-                              if(part.exists()) part.delete();
-                              throw new IOException(label+": vị trí tải tiếp không khớp, sẽ thử lại từ đầu");
-                          }
-                          String[] rangeParts=range.split("/",2);
-                          if(rangeParts.length==2&&!rangeParts[1].equals("*")) expectedTotal=Long.parseLong(rangeParts[1]);
-                      } else if(code==200) {
-                          offset=0L;
-                          expectedTotal=con.getContentLengthLong();
-                      } else {
-                          throw new IOException(label+": HTTP "+code);
-                      }
-                      boolean append=code==206&&offset>0;
-                      long done=append?offset:0L;
-                      try(InputStream in=new BufferedInputStream(con.getInputStream());
-                          OutputStream out=new BufferedOutputStream(new FileOutputStream(part,append))) {
-                          byte[] b=new byte[256*1024];
-                          int n,last=-1;
-                          while((n=in.read(b))!=-1) {
-                              out.write(b,0,n);
-                              done+=n;
-                              long total=expectedTotal>0?expectedTotal:con.getContentLengthLong();
-                              int percent=total>0?(int)Math.min(99,done*100/total):0;
-                              if(percent!=last){l.onProgress(label,percent);last=percent;}
-                          }
-                      }
-                      if(expectedTotal>0&&part.length()!=expectedTotal) {
-                          throw new IOException(label+": tải chưa đủ ("+part.length()+"/"+expectedTotal+" byte); đang thử tiếp tục");
-                      }
-                      if(part.length()<minimum) throw new IOException(label+": tệp tải về quá nhỏ ("+part.length()+" byte)");
-                      completed=true;
-                  } catch(IOException e) {
-                      if(attempt==5) throw new IOException(label+": không thể tải sau 5 lần thử. "+e.getMessage(),e);
-                      Thread.sleep(Math.min(15000L,1000L<<(attempt-1)));
-                  } finally {
-                      if(con!=null) con.disconnect();
-                  }
-              }
-              if(!completed) throw new IOException(label+": tải chưa hoàn tất");
-              if(sha1!=null && !sha1.equalsIgnoreCase(digest(part,"SHA-1"))) { part.delete(); throw new IOException(label+": SHA-1 không khớp; đã hủy file lỗi"); }
-              if(target.exists()) target.delete();
-              if(!part.renameTo(target)) { part.delete(); throw new IOException("Không lưu được "+label); }
-              l.onProgress(label,100);
-          }
-          
-          '''
-          p.write_text(s[:start] + method + s[end:])
-          print("Patched ModelInstaller: HTTP Range resume + 5 retries + length validation")
-          PY
+          python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-download-models.py
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Android project: $PROJECT_DIR"
           echo "----- patched ModelInstaller downloader -----"
