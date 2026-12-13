@@ -11,10 +11,11 @@ s = groq.read_text()
 # Reduce reserved completion tokens to lower TPM pressure.
 old_token_line = 'body.put("max_completion_tokens",2048);'
 if old_token_line not in s: raise SystemExit("Không tìm thấy giới hạn token gốc; dừng để tránh build sai")
-s = s.replace(old_token_line,'body.put("max_completion_tokens",256);',1)
+# GPT-OSS needs room for its internal reasoning tokens; 256 can leave message.content empty.
+s = s.replace(old_token_line,'body.put("max_completion_tokens",512);body.put("reasoning_effort","low");',1)
 if 'body.put("max_completion_tokens",2048);' in s: raise SystemExit("Vẫn còn giới hạn token 2048")
 
-s = s.replace('    private GroqTranslator() {}','    private GroqTranslator() {}\n    private static final ThreadLocal<Integer> RATE_RETRIES=new ThreadLocal<Integer>() { @Override protected Integer initialValue() { return 0; } };\n    private static long LAST_REQUEST_AT=0L;\n    private static synchronized void paceRequests() throws InterruptedException { long wait=4000L-(System.currentTimeMillis()-LAST_REQUEST_AT); if(wait>0) Thread.sleep(wait); LAST_REQUEST_AT=System.currentTimeMillis(); }',1)
+s = s.replace('    private GroqTranslator() {}','    private GroqTranslator() {}\n    private static final ThreadLocal<Integer> RATE_RETRIES=new ThreadLocal<Integer>() { @Override protected Integer initialValue() { return 0; } };\n    private static long LAST_REQUEST_AT=0L;\n    private static synchronized void paceRequests() throws InterruptedException { long wait=6000L-(System.currentTimeMillis()-LAST_REQUEST_AT); if(wait>0) Thread.sleep(wait); LAST_REQUEST_AT=System.currentTimeMillis(); }',1)
 old_http = '''String response=bytes.toString("UTF-8");con.disconnect();if(code<200||code>=300)throw new IOException("Groq HTTP "+code+": "+response);
         return new JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim();'''
 new_http = '''String response=bytes.toString("UTF-8");String retryAfterHeader=con.getHeaderField("Retry-After");con.disconnect();
@@ -110,7 +111,7 @@ insert = '''
                 }
                 if(translatedText==null||translatedText.trim().isEmpty()) {
                     String reason=lastTranslationError==null?"phản hồi rỗng":lastTranslationError.getMessage();
-                    throw new IOException("Không có bản dịch cho ngôn ngữ "+target+" ở đoạn "+segmentIndex+"/"+original.size()+" sau 3 lần thử: "+reason,lastTranslationError);
+                    throw new IOException("Không có bản dịch cho ngôn ngữ "+target+" ở đoạn "+segmentIndex+"/"+original.size()+" sau 8 lần thử: "+reason,lastTranslationError);
                 }
                 copy.translatedText=translatedText.trim();
                 translated.add(copy);
