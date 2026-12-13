@@ -97,19 +97,19 @@ public final class WhisperOnlineEngine {
     }
 
     private static void append(StringBuilder b,long start,long end,String text){
-        if(b.length()>0)b.append('\\n');
-        b.append(start).append('\\t').append(end).append('\\t').append(text.replace('\\n',' ').replace('\\r',' ').replace('\\t',' '));
+        if(b.length()>0)b.append('\n');
+        b.append(start).append('\t').append(end).append('\t').append(text.replace('\n',' ').replace('\r',' ').replace('\t',' '));
     }
 
     private static JSONObject request(File audio,String key,String language)throws Exception{
         String boundary="BONWhisper"+Long.toHexString(System.nanoTime());
-        byte[] head=("--"+boundary+"\\r\\nContent-Disposition: form-data; name=\\"model\\"\\r\\n\\r\\n"+MODEL+"\\r\\n"+
-          "--"+boundary+"\\r\\nContent-Disposition: form-data; name=\\"response_format\\"\\r\\n\\r\\nverbose_json\\r\\n").getBytes(StandardCharsets.UTF_8);
+        byte[] head=("--"+boundary+"\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n"+MODEL+"\r\n"+
+          "--"+boundary+"\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\nverbose_json\r\n").getBytes(StandardCharsets.UTF_8);
         byte[] lang=new byte[0];
         if(language!=null&&!language.trim().isEmpty()&&!language.equalsIgnoreCase("auto"))
-          lang=("--"+boundary+"\\r\\nContent-Disposition: form-data; name=\\"language\\"\\r\\n\\r\\n"+language.trim()+"\\r\\n").getBytes(StandardCharsets.UTF_8);
-        byte[] fileHead=("--"+boundary+"\\r\\nContent-Disposition: form-data; name=\\"file\\"; filename=\\"audio.wav\\"\\r\\nContent-Type: audio/wav\\r\\n\\r\\n").getBytes(StandardCharsets.UTF_8);
-        byte[] tail=("\\r\\n--"+boundary+"--\\r\\n").getBytes(StandardCharsets.UTF_8);
+          lang=("--"+boundary+"\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n"+language.trim()+"\r\n").getBytes(StandardCharsets.UTF_8);
+        byte[] fileHead=("--"+boundary+"\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n").getBytes(StandardCharsets.UTF_8);
+        byte[] tail=("\r\n--"+boundary+"--\r\n").getBytes(StandardCharsets.UTF_8);
         HttpURLConnection con=(HttpURLConnection)new URL("https://api.groq.com/openai/v1/audio/transcriptions").openConnection();
         try {
             con.setRequestMethod("POST");con.setConnectTimeout(30000);con.setReadTimeout(180000);con.setDoOutput(true);con.setDoInput(true);con.setUseCaches(false);
