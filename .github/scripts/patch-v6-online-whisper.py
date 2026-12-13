@@ -60,5 +60,8 @@ s=s.replace("Ưu tiên Whisper online; tự dự phòng offline",
             "Whisper online qua Groq · cần Internet và API key")
 s=s.replace("Video → Whisper online (ưu tiên) / offline (dự phòng) → Gom câu thoại → Groq dịch → SRT",
             "Video → Groq Whisper online → Gom câu thoại → Groq dịch → SRT")
+s=s.replace('Button testKey=button("KIỂM TRA KẾT NỐI GROQ")','Button testKey=button("KIỂM TRA GROQ WHISPER ONLINE")')
+s=s.replace('result=GroqTranslator.testConnection(this);','result=com.bon.studio.engine.WhisperOnlineEngine.testConnection(this);')
+s=s.replace('GROQ TRANSLATE','GROQ WHISPER ONLINE + TRANSLATE')
 main.write_text(s)
-print("Applied strict online Whisper, 2-minute chunks, visible chunk progress and explicit errors.")
+print("Applied strict online Whisper, 2-minute chunks, visible chunk progress, dedicated Whisper API test and explicit errors.")
