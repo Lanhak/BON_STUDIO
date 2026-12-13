@@ -12,6 +12,7 @@ on:
       - '.github/scripts/patch-v6-korva-model.py'
       - '.github/scripts/patch-v6-timing.py'
       - '.github/scripts/patch-v6-download-models.py'
+      - '.github/scripts/patch-v6-progress-ui.py'
       - '.github/scripts/WhisperOnlineEngine.java'
 
 permissions:
@@ -90,6 +91,7 @@ jobs:
           python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-korva-model.py
           python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-timing.py
           python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-download-models.py
+          python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-progress-ui.py
           MODEL_INSTALLER="$PROJECT_DIR/app/src/main/java/com/bon/studio/engine/ModelInstaller.java"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Android project: $PROJECT_DIR"
