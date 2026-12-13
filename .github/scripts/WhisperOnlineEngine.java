@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets;
 /** Groq-hosted Whisper; chunks audio to stay below the free-tier upload limit. */
 public final class WhisperOnlineEngine {
     private static final int RATE=16000, CHUNK_SECONDS=600;
-    private static final String MODEL="whisper-large-v3-turbo";
+    private static final String MODEL="whisper-large-v3";
     private WhisperOnlineEngine() {}
 
     public static String transcribe(Context context,File wav,String language) throws Exception {
