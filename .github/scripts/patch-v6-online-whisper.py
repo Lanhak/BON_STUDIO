@@ -60,6 +60,8 @@ s=s.replace("Ưu tiên Whisper online; tự dự phòng offline",
             "Whisper online qua Groq · cần Internet và API key")
 s=s.replace("Video → Whisper online (ưu tiên) / offline (dự phòng) → Gom câu thoại → Groq dịch → SRT",
             "Video → Groq Whisper online → Gom câu thoại → Groq dịch → SRT")
+# Online transcription must not be blocked by absence of the optional local Whisper model.
+s=s.replace('            if(!ModelInstaller.isWhisperInstalled(this)){toast("Hãy tải model Whisper trong Cài đặt trước.");return;}\n', "")
 s=s.replace('Button testKey=button("KIỂM TRA KẾT NỐI GROQ")','Button testKey=button("KIỂM TRA GROQ WHISPER ONLINE")')
 s=s.replace('result=GroqTranslator.testConnection(this);','result=com.bon.studio.engine.WhisperOnlineEngine.testConnection(this);')
 s=s.replace('GROQ TRANSLATE','GROQ WHISPER ONLINE + TRANSLATE')
