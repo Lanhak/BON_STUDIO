@@ -87,7 +87,11 @@ insert = '''
                         translatedText=GroqTranslator.translateLong(context,sourceText,sourceLanguage,target);
                         if(translatedText!=null&&!translatedText.trim().isEmpty()) break;
                         lastTranslationError=new IOException("Groq trả về bản dịch rỗng");
-                    } catch(Exception ex) { lastTranslationError=ex; }
+                    } catch(Exception ex) {
+                        lastTranslationError=ex;
+                        String errorText=ex.getMessage()==null?"":ex.getMessage();
+                        if(errorText.contains("Groq HTTP 429")) break;
+                    }
                     if(attempt<3) try { Thread.sleep(700L*attempt); } catch(InterruptedException ie) { Thread.currentThread().interrupt(); throw new IOException("Đã hủy khi chờ dịch lại",ie); }
                 }
                 if(translatedText==null||translatedText.trim().isEmpty()) {
