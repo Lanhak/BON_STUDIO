@@ -11,6 +11,26 @@ s = groq.read_text()
 # Reduce reserved completion tokens to lower TPM pressure.
 s = s.replace('body.put("max_completion_tokens",2048);','body.put("max_completion_tokens",512);',1)
 s = s.replace('    private GroqTranslator() {}','    private GroqTranslator() {}\n    private static final ThreadLocal<Integer> RATE_RETRIES=ThreadLocal.withInitial(()->0);',1)
+old_http = '''String response=bytes.toString("UTF-8");con.disconnect();if(code<200||code>=300)throw new IOException("Groq HTTP "+code+": "+response);
+        return new JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim();'''
+new_http = '''String response=bytes.toString("UTF-8");con.disconnect();
+        if(code==429) {
+            int attempt=RATE_RETRIES.get();
+            if(attempt>=4){RATE_RETRIES.set(0);throw new IOException("Groq HTTP 429 sau 5 lần thử: "+response);}
+            long waitMs=0;
+            java.util.regex.Matcher retry=java.util.regex.Pattern.compile("try again in ([0-9]+(?:\\\\.[0-9]+)?)s",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(response);
+            if(retry.find())try{waitMs=(long)(Double.parseDouble(retry.group(1))*1000)+500;}catch(Exception ignored){}
+            if(waitMs<=0)waitMs=20000;
+            waitMs=Math.max(1000,Math.min(90000,waitMs));
+            RATE_RETRIES.set(attempt+1);
+            try{Thread.sleep(waitMs);}catch(InterruptedException ie){RATE_RETRIES.set(0);Thread.currentThread().interrupt();throw new IOException("Đã hủy khi chờ Groq giới hạn tốc độ.",ie);}
+            return translate(c,text,sourceLanguage,targetLanguage);
+        }
+        if(code<200||code>=300)throw new IOException("Groq HTTP "+code+": "+response);
+        RATE_RETRIES.set(0);
+        return new JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim();'''
+if old_http not in s: raise SystemExit("Groq HTTP response block marker missing")
+s = s.replace(old_http,new_http,1)
 old = '''    public static String translateLong(Context c,String text,String sourceLanguage) throws Exception {
         if(text==null || text.trim().isEmpty()) return "";'''
 new = '''    public static String translateLong(Context c,String text,String sourceLanguage) throws Exception {
