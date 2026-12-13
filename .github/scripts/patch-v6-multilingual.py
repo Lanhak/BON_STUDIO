@@ -124,11 +124,11 @@ insert = '''
                 String sentence=matcher.group().trim();
                 if(sentence.isEmpty()) continue;
                 String[] words=sentence.split("\\s+");
-                if(words.length<=100) sentences.add(sentence);
+                if(words.length<=25 && sentence.length<=700) sentences.add(sentence);
                 else {
                     StringBuilder chunk=new StringBuilder(); int count=0;
                     for(String word:words) {
-                        if(count==100) { sentences.add(chunk.toString().trim()); chunk.setLength(0); count=0; }
+                        if(count==25 || chunk.length()>=650) { sentences.add(chunk.toString().trim()); chunk.setLength(0); count=0; }
                         if(chunk.length()>0) chunk.append(' ');
                         chunk.append(word); count++;
                     }
