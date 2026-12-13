@@ -8,6 +8,9 @@ groq = next(root.rglob("GroqTranslator.java"))
 
 # Groq target-language support.
 s = groq.read_text()
+# Reduce reserved completion tokens to lower TPM pressure.
+s = s.replace('body.put("max_completion_tokens",2048);','body.put("max_completion_tokens",512);',1)
+s = s.replace('    private GroqTranslator() {}','    private GroqTranslator() {}\n    private static final ThreadLocal<Integer> RATE_RETRIES=ThreadLocal.withInitial(()->0);',1)
 old = '''    public static String translateLong(Context c,String text,String sourceLanguage) throws Exception {
         if(text==null || text.trim().isEmpty()) return "";'''
 new = '''    public static String translateLong(Context c,String text,String sourceLanguage) throws Exception {
