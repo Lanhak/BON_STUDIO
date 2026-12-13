@@ -123,24 +123,14 @@ insert = '''
             while(matcher.find()) {
                 String sentence=matcher.group().trim();
                 if(sentence.isEmpty()) continue;
-                String[] words=sentence.split("\\s+");
-                if(words.length<=25 && sentence.length()<=700) sentences.add(sentence);
-                else {
-                    StringBuilder chunk=new StringBuilder(); int count=0;
-                    for(String word:words) {
-                        if(count==25 || chunk.length()>=650) { sentences.add(chunk.toString().trim()); chunk.setLength(0); count=0; }
-                        if(chunk.length()>0) chunk.append(' ');
-                        chunk.append(word); count++;
-                    }
-                    if(chunk.length()>0) sentences.add(chunk.toString().trim());
-                }
+                sentences.addAll(splitTextSafe(sentence));
             }
-            if(sentences.isEmpty()) sentences.add(source);
-            int total=0; for(String sentence:sentences) total+=Math.max(1,sentence.split("\\s+").length);
+            if(sentences.isEmpty()) sentences.addAll(splitTextSafe(source));
+            int total=0; for(String sentence:sentences) total+=Math.max(1,sentence.length());
             long duration=Math.max(0,seg.endMs-seg.startMs), cursor=seg.startMs;
             int used=0;
             for(int i=0;i<sentences.size();i++) {
-                int weight=Math.max(1,sentences.get(i).split("\\s+").length);
+                int weight=Math.max(1,sentences.get(i).length());
                 used+=weight;
                 long end=(i==sentences.size()-1)?seg.endMs:seg.startMs+(duration*used/total);
                 DialogueSegmenter.Segment piece=new DialogueSegmenter.Segment(cursor,end,sentences.get(i));
@@ -148,6 +138,29 @@ insert = '''
             }
         }
         return out;
+    }
+    private static java.util.List<String> splitTextSafe(String text) {
+        java.util.ArrayList<String> chunks=new java.util.ArrayList<>();
+        if(text==null) return chunks;
+        int start=0;
+        while(start<text.length()) {
+            while(start<text.length() && Character.isWhitespace(text.charAt(start))) start++;
+            if(start>=text.length()) break;
+            int end=Math.min(start+280,text.length());
+            if(end<text.length() && end>start && Character.isHighSurrogate(text.charAt(end-1))) end--;
+            if(end<text.length()) {
+                int min=start+140, cut=-1;
+                for(int i=end-1;i>=min;i--) {
+                    char ch=text.charAt(i);
+                    if(Character.isWhitespace(ch) || "，。！？；、,.!?;:".indexOf(ch)>=0) { cut=i+1; break; }
+                }
+                if(cut>start) end=cut;
+            }
+            String piece=text.substring(start,end).trim();
+            if(!piece.isEmpty()) chunks.add(piece);
+            start=end;
+        }
+        return chunks;
     }
 
 
