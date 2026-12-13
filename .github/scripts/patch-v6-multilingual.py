@@ -10,7 +10,7 @@ groq = next(root.rglob("GroqTranslator.java"))
 s = groq.read_text()
 # Reduce reserved completion tokens to lower TPM pressure.
 s = s.replace('body.put("max_completion_tokens",2048);','body.put("max_completion_tokens",512);',1)
-s = s.replace('    private GroqTranslator() {}','    private GroqTranslator() {}\n    private static final ThreadLocal<Integer> RATE_RETRIES=ThreadLocal.withInitial(()->0);',1)
+s = s.replace('    private GroqTranslator() {}','    private GroqTranslator() {}\n    private static final ThreadLocal<Integer> RATE_RETRIES=new ThreadLocal<Integer>() { @Override protected Integer initialValue() { return 0; } };',1)
 old_http = '''String response=bytes.toString("UTF-8");con.disconnect();if(code<200||code>=300)throw new IOException("Groq HTTP "+code+": "+response);
         return new JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim();'''
 new_http = '''String response=bytes.toString("UTF-8");con.disconnect();
