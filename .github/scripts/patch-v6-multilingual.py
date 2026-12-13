@@ -9,28 +9,30 @@ groq = next(root.rglob("GroqTranslator.java"))
 # Groq target-language support.
 s = groq.read_text()
 # Reduce reserved completion tokens to lower TPM pressure.
-s = s.replace('body.put("max_completion_tokens",2048);','body.put("max_completion_tokens",512);',1)
-s = s.replace('    private GroqTranslator() {}','    private GroqTranslator() {}\n    private static final ThreadLocal<Integer> RATE_RETRIES=new ThreadLocal<Integer>() { @Override protected Integer initialValue() { return 0; } };',1)
-old_http = '''String response=bytes.toString("UTF-8");con.disconnect();if(code<200||code>=300)throw new IOException("Groq HTTP "+code+": "+response);
+s = s.replace('body.put("max_completion_tokens",2048);','body.put("max_completion_tokens",Math.min(384,Math.max(128,text.length()*2)));',1)
+s = s.replace('    private GroqTranslator() {}','    private GroqTranslator() {}\n    private static final ThreadLocal<Integer> RATE_RETRIES=new ThreadLocal<Integer>() { @Override protected Integer initialValue() { return 0; } };\n    private static long LAST_REQUEST_AT=0L;\n    private static synchronized void paceRequests() throws InterruptedException { long wait=4000L-(System.currentTimeMillis()-LAST_REQUEST_AT); if(wait>0) Thread.sleep(wait); LAST_REQUEST_AT=System.currentTimeMillis(); }',1)
+old_http = '''String response=bytes.toString("UTF-8");String retryAfterHeader=con.getHeaderField("Retry-After");con.disconnect();if(code<200||code>=300)throw new IOException("Groq HTTP "+code+": "+response);
         return new JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim();'''
 new_http = '''String response=bytes.toString("UTF-8");con.disconnect();
         if(code==429) {
             int attempt=RATE_RETRIES.get();
-            if(attempt>=4){RATE_RETRIES.set(0);throw new IOException("Groq HTTP 429 sau 5 lần thử: "+response);}
+            if(attempt>=6){RATE_RETRIES.set(0);throw new IOException("Groq HTTP 429 sau 7 lần thử: "+response);}
             long waitMs=0;
+            if(retryAfterHeader!=null)try{waitMs=(long)(Double.parseDouble(retryAfterHeader.trim())*1000)+500;}catch(Exception ignored){}
             java.util.regex.Matcher retry=java.util.regex.Pattern.compile("try again in ([0-9]+(?:\\\\.[0-9]+)?)s",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(response);
-            if(retry.find())try{waitMs=(long)(Double.parseDouble(retry.group(1))*1000)+500;}catch(Exception ignored){}
+            if(waitMs<=0 && retry.find())try{waitMs=(long)(Double.parseDouble(retry.group(1))*1000)+500;}catch(Exception ignored){}
             if(waitMs<=0)waitMs=20000;
-            waitMs=Math.max(1000,Math.min(90000,waitMs));
+            waitMs=Math.max(1000,Math.min(120000,waitMs));
             RATE_RETRIES.set(attempt+1);
             try{Thread.sleep(waitMs);}catch(InterruptedException ie){RATE_RETRIES.set(0);Thread.currentThread().interrupt();throw new IOException("Đã hủy khi chờ Groq giới hạn tốc độ.",ie);}
             return translate(c,text,sourceLanguage,targetLanguage);
         }
-        if(code<200||code>=300)throw new IOException("Groq HTTP "+code+": "+response);
+        if(code<200||code>=300){RATE_RETRIES.set(0);throw new IOException("Groq HTTP "+code+": "+response);}
         RATE_RETRIES.set(0);
         return new JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim();'''
 if old_http not in s: raise SystemExit("Groq HTTP response block marker missing")
 s = s.replace(old_http,new_http,1)
+s = s.replace('        HttpURLConnection con=(HttpURLConnection)new URL("https://api.groq.com/openai/v1/chat/completions").openConnection();', '        try{paceRequests();}catch(InterruptedException ie){Thread.currentThread().interrupt();throw new IOException("Đã hủy khi chờ lượt gửi Groq.",ie);}\n        HttpURLConnection con=(HttpURLConnection)new URL("https://api.groq.com/openai/v1/chat/completions").openConnection();',1)
 old = '''    public static String translateLong(Context c,String text,String sourceLanguage) throws Exception {
         if(text==null || text.trim().isEmpty()) return "";'''
 new = '''    public static String translateLong(Context c,String text,String sourceLanguage) throws Exception {
@@ -146,10 +148,10 @@ insert = '''
         while(start<text.length()) {
             while(start<text.length() && Character.isWhitespace(text.charAt(start))) start++;
             if(start>=text.length()) break;
-            int end=Math.min(start+280,text.length());
+            int end=Math.min(start+160,text.length());
             if(end<text.length() && end>start && Character.isHighSurrogate(text.charAt(end-1))) end--;
             if(end<text.length()) {
-                int min=start+140, cut=-1;
+                int min=start+80, cut=-1;
                 for(int i=end-1;i>=min;i--) {
                     char ch=text.charAt(i);
                     if(Character.isWhitespace(ch) || "，。！？；、,.!?;:".indexOf(ch)>=0) { cut=i+1; break; }
