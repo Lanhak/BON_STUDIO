@@ -5,6 +5,7 @@ on:
     branches: [ main ]
     paths:
       - '.github/workflows/inspect-source.yml'
+      - '.github/scripts/patch-v6-multilingual.py'
 permissions:
   contents: read
 jobs:
