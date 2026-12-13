@@ -142,6 +142,7 @@ s=s[:a]+r'''    private void tasksPage() {
     private int mapPrepProgress(String stage,int percent){
         String s=stage==null?"":stage.toLowerCase(Locale.ROOT);
         if(s.contains("tách âm thanh"))return 8;
+        if(s.contains("groq whisper online"))return Math.max(9,Math.min(25,percent));
         if(s.contains("whisper"))return 18;
         if(s.contains("đang dịch"))return 40;
         if(s.contains("groq dịch đoạn"))return Math.min(72,40+(int)(30.0*Math.max(0,percent-55)/35.0));
