@@ -124,7 +124,7 @@ insert = '''
                 String sentence=matcher.group().trim();
                 if(sentence.isEmpty()) continue;
                 String[] words=sentence.split("\\s+");
-                if(words.length<=25 && sentence.length<=700) sentences.add(sentence);
+                if(words.length<=25 && sentence.length()<=700) sentences.add(sentence);
                 else {
                     StringBuilder chunk=new StringBuilder(); int count=0;
                     for(String word:words) {
