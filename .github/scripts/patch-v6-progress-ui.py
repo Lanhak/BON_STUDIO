@@ -23,7 +23,26 @@ s=s.replace('String[] labels = {"Tổng quan","Tạo video","Thư viện","Tác 
 s=s.replace('String[] labels={"Tổng quan","Tạo video","Thư viện","Tác vụ","Cài đặt"};',
             'String[] labels={"Tổng quan","Tạo video","Thư viện","Tiến độ","Cài đặt"};')
 
-replace_once("""            start.setEnabled(false);progress.setProgress(1);progressText.setText("Đang chuẩn bị...");
+if "DubbingPrepPipeline.prepareMultiple(this,inputUri" in s:
+    replace_once('            start.setEnabled(false);progress.setProgress(1);progressText.setText("Đang chuẩn bị...");\n            new Thread(()->{',
+                 '            start.setEnabled(false);progress.setProgress(1);progressText.setText("Đang chuẩn bị...");\n            beginTask("Lồng tiếng video · "+fileName);showPage(3);\n            new Thread(()->{',"multi start")
+    replace_once('targets,(stage,pct)->runOnUiThread(()->{progress.setProgress(pct);progressText.setText(stage+" · "+pct+"%");}));',
+                 'targets,(stage,pct)->runOnUiThread(()->{int overall=Math.min(74,(int)(pct*0.88));progress.setProgress(pct);progressText.setText(stage+" · "+pct+"%");updateTaskProgress(stage,overall,"ĐANG CHẠY","");}));',
+                 "multi prep callback")
+    replace_once('runOnUiThread(()->{progressText.setText("Đang tạo video "+language+" ("+current+"/"+total+")");progress.setProgress(25+(current-1)*70/total);});',
+                 'runOnUiThread(()->{progressText.setText("Đang tạo video "+language+" ("+current+"/"+total+")");int overall=75+(current-1)*25/total;progress.setProgress(overall);updateTaskProgress("Đang tạo video "+language+" ("+current+"/"+total+")",overall,"ĐANG CHẠY","");});',
+                 "multi output start")
+    replace_once('DubbingRenderPipeline.RenderResult rendered=DubbingRenderPipeline.render(this,inputUri,prep,voiceId,originalVolume,language,(stage,pct)->runOnUiThread(()->{progressText.setText(language+" · "+stage);progress.setProgress(25+(current-1)*70/total+pct*70/total/100);}));',
+                 'DubbingRenderPipeline.RenderResult rendered=DubbingRenderPipeline.render(this,inputUri,prep,voiceId,originalVolume,language,(stage,pct)->runOnUiThread(()->{int overall=75+(int)(((current-1)+pct/100.0)*25.0/total);progressText.setText(language+" · "+stage);progress.setProgress(pct);updateTaskProgress(language+" · "+stage,overall,"ĐANG CHẠY","");}));',
+                 "multi render callback")
+    replace_once('runOnUiThread(()->{progress.setProgress(100);progressText.setText("Hoàn tất! Đã xuất "+targets.size()+" video theo ngôn ngữ.");start.setEnabled(true);toast("Đã xuất "+targets.size()+" video lồng tiếng.");});',
+                 'runOnUiThread(()->{progress.setProgress(100);progressText.setText("Hoàn tất! Đã xuất "+targets.size()+" video theo ngôn ngữ.");start.setEnabled(true);updateTaskProgress("Đã xuất "+targets.size()+" video và các tệp phụ trợ vào Thư viện.",100,"HOÀN TẤT","");toast("Đã xuất "+targets.size()+" video lồng tiếng.");});',
+                 "multi done")
+    replace_once('catch(Exception ex){String msg=ex.getMessage()==null?ex.toString():ex.getMessage();runOnUiThread(()->{start.setEnabled(true);progressText.setText("Lỗi: "+msg);toast("Không xử lý được: "+msg);});}',
+                 'catch(Exception ex){String msg=ex.getMessage()==null?ex.toString():ex.getMessage();runOnUiThread(()->{start.setEnabled(true);progressText.setText("Lỗi: "+msg);updateTaskProgress("Dừng tại: "+taskStage,taskProgress,"THẤT BẠI",msg);toast("Không xử lý được: "+msg);});}',
+                 "multi failure")
+else:
+    replace_once("""            start.setEnabled(false);progress.setProgress(1);progressText.setText("Đang chuẩn bị...");
             new Thread(()->{
                 try{
                     DubbingPrepPipeline.Result prep=DubbingPrepPipeline.prepare(this,inputUri,sourceCode,(stage,pct)->runOnUiThread(()->{progress.setProgress(pct);progressText.setText(stage+" · "+pct+"%");}));
@@ -143,9 +162,9 @@ s=s[:a]+r'''    private void tasksPage() {
     private void renderTaskSteps(){
         if(taskStepsContainer==null)return;taskStepsContainer.removeAllViews();
         String[] names={"Đọc video và tách âm thanh","Whisper nhận dạng lời thoại","Gom câu thoại theo khoảng nghỉ","Groq dịch từng đoạn",
-            "Rà soát và xác nhận bản dịch","Korva tổng hợp giọng đọc","Trộn giọng với âm thanh gốc","Ghép MP4 và lưu kết quả"};
+            "Chuẩn bị bản dịch đầu ra","Korva tổng hợp giọng đọc","Trộn giọng với âm thanh gốc","Ghép MP4 và lưu kết quả"};
         String[] details={"Giải mã track âm thanh từ video nguồn","Nhận diện lời thoại, giữ mốc thời gian","Tạo các đoạn thoại liền mạch để dịch",
-            "Dịch lần lượt từng đoạn, cập nhật % theo số đoạn","Chờ bạn kiểm tra hoặc chỉnh sửa bản dịch",
+            "Dịch lần lượt từng đoạn, cập nhật % theo số đoạn","Hoàn tất dịch và chuẩn bị dữ liệu cho bước tổng hợp giọng",
             "Tạo tệp WAV cho từng đoạn thoại","Giữ timeline và âm thanh gốc theo mức đã chọn","Mã hóa AAC, ghép với video và lưu vào Thư viện"};
         int[] starts={0,8,38,40,72,74,86,95},ends={8,38,40,72,74,86,95,100};
         for(int i=0;i<names.length;i++){
