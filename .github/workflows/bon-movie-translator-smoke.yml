@@ -29,9 +29,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake git libcurl4-openssl-dev pkg-config
 
-      - name: Build llama.cpp with upstream STQ support
+      - name: Checkout llama.cpp STQ / int2 kernel PR
         run: |
-          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git
+          git clone https://github.com/ggml-org/llama.cpp.git
+          cd llama.cpp
+          git fetch --depth=1 origin pull/19357/head:refs/remotes/origin/pr-19357
+          git checkout --detach refs/remotes/origin/pr-19357
+          git log -1 --oneline
+
+      - name: Build llama.cpp with STQ / int2 support
+        run: |
           cmake -S llama.cpp -B llama.cpp/build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DLLAMA_CURL=ON
           cmake --build llama.cpp/build --config Release --parallel 2 --target llama-app
           test -x llama.cpp/build/bin/llama
