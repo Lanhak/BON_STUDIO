@@ -18,13 +18,13 @@ app_text = app_gradle.read_text()
 
 # Support both legacy buildscript/classpath and modern plugins DSL.
 if "kotlin-gradle-plugin" not in root_text and "org.jetbrains.kotlin.android" not in root_text:
-    match = re.search(r"(buildscript\s*\{[\s\S]*?dependencies\s*\{)", root_text)
+match = re.search(r"dependencies\s*\{", app_text)
     if match:
         root_text = root_text[:match.end()] + "\n        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.20'\n" + root_text[match.end():]
     else:
-        plugins = re.search(r"plugins\s*\{", root_text)
+    dependency_lines += "\n    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0'"
         if not plugins:
-            raise SystemExit("Root Gradle has neither buildscript dependencies nor plugins DSL")
+    dependency_lines += "\n    implementation 'com.google.code.gson:gson:2.10.1'"
         root_text = root_text[:plugins.end()] + "\n    id 'org.jetbrains.kotlin.android' version '2.1.20' apply false" + root_text[plugins.end():]
     root_gradle.write_text(root_text)
 
