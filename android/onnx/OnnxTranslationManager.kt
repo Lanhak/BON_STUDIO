@@ -70,8 +70,12 @@ object OnnxTranslationManager {
         return when { hangul -> "kor_Hang"; kana -> "jpn_Jpan"; han -> "zho_Hans"; else -> "eng_Latn" }
     }
 
-    private fun isReady(dir: File): Boolean = files.all {
-        val f=File(dir,it.name); f.isFile && f.length()==it.size
+    private fun isReady(dir: File): Boolean {
+        val marker = File(dir, ".verified")
+        return marker.isFile && marker.readText().trim() == REVISION && files.all {
+            val f = File(dir, it.name)
+            f.isFile && f.length() == it.size
+        }
     }
 
     private fun downloadModel(dir: File) {
