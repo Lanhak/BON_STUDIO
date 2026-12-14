@@ -20,18 +20,18 @@ app_text = app_gradle.read_text()
 if "kotlin-gradle-plugin" not in root_text and "org.jetbrains.kotlin.android" not in root_text:
     match = re.search(r"(buildscript\s*\{[\s\S]*?dependencies\s*\{)", root_text)
     if match:
-        root_text = root_text[:match.end()] + "\n        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.8.22'\n" + root_text[match.end():]
+        root_text = root_text[:match.end()] + "\n        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.20'\n" + root_text[match.end():]
     else:
         plugins = re.search(r"plugins\s*\{", root_text)
         if not plugins:
             raise SystemExit("Root Gradle has neither buildscript dependencies nor plugins DSL")
-        root_text = root_text[:plugins.end()] + "\n    id 'org.jetbrains.kotlin.android' version '1.8.22' apply false" + root_text[plugins.end():]
+        root_text = root_text[:plugins.end()] + "\n    id 'org.jetbrains.kotlin.android' version '2.1.20' apply false" + root_text[plugins.end():]
     root_gradle.write_text(root_text)
 
 if "kotlin-android" not in app_text and "org.jetbrains.kotlin.android" not in app_text:
     plugins = re.search(r"plugins\s*\{", app_text)
     if plugins:
-        app_text = app_text[:plugins.end()] + "\n    id 'org.jetbrains.kotlin.android'" + app_text[plugins.end():]
+        app_text = app_text[:plugins.end()] + "\n    id 'org.jetbrains.kotlin.android'\n" + app_text[plugins.end():]
     else:
         match = re.search(r"apply plugin:\s*['\"]com\.android\.application['\"]", app_text)
         if not match:
