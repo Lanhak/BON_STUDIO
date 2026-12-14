@@ -1,4 +1,4 @@
-const REPLICATE_API = "https://api.replicate.com/v1";
+const GROQ_API = "https://api.groq.com/openai/v1/chat/completions";
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
@@ -14,12 +14,11 @@ module.exports = async function handler(req, res) {
     return res.status(401).json({ error: "unauthorized" });
   }
 
-  const replicateToken = process.env.REPLICATE_API_TOKEN;
-  const modelVersion = process.env.REPLICATE_MODEL_VERSION;
-  if (!replicateToken || !modelVersion) {
+  const groqKey = process.env.GROQ_API_KEY;
+  if (!groqKey) {
     return res.status(503).json({
       error: "server_not_configured",
-      detail: "REPLICATE_API_TOKEN or REPLICATE_MODEL_VERSION is missing"
+      detail: "GROQ_API_KEY is missing. Add it to Vercel Environment Variables."
     });
   }
 
@@ -34,87 +33,81 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ error: "unsupported_source_language" });
   }
 
+  const languageNames = {
+    auto: "the detected source language",
+    zh: "Chinese",
+    en: "English",
+    ja: "Japanese",
+    ko: "Korean"
+  };
+  const model = process.env.GROQ_MODEL || "qwen/qwen3.8-27b";
+  const systemPrompt = [
+    "You are a professional movie and dialogue translator.",
+    "Translate the supplied dialogue into natural, fluent Vietnamese.",
+    "Preserve meaning, character intent, emotion, names, and conversational tone.",
+    "Keep the translation concise enough for subtitles, but never omit meaningful content.",
+    "Do not explain, add notes, add quotation marks, or repeat the source text.",
+    "Return only the Vietnamese translation."
+  ].join(" ");
+
+  const userPrompt = [
+    `Source language: ${languageNames[sourceLanguage]}.`,
+    context ? `Previous dialogue for context: ${context.slice(0, 4000)}` : "",
+    "Dialogue to translate:",
+    text
+  ].filter(Boolean).join("\n\n");
+
   try {
-    const created = await fetch(`${REPLICATE_API}/predictions`, {
+    const upstream = await fetch(GROQ_API, {
       method: "POST",
       headers: {
-        "Authorization": `Bearer ${replicateToken}`,
-        "Content-Type": "application/json",
-        "Prefer": "wait=60"
+        "Authorization": `Bearer ${groqKey}`,
+        "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        version: `lanhak/bon_ai:${modelVersion}`,
-        input: {
-          text,
-          source_language: sourceLanguage,
-          context: context.slice(0, 4000)
-        }
+        model,
+        temperature: 0.2,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt }
+        ]
       })
     });
 
-    const raw = await created.text();
-    let prediction;
-    try { prediction = JSON.parse(raw); } catch { prediction = { raw }; }
+    const raw = await upstream.text();
+    let data;
+    try { data = JSON.parse(raw); } catch { data = { raw }; }
 
-    if (!created.ok) {
-      return res.status(502).json({
-        error: "replicate_error",
-        provider_status: created.status,
-        detail: prediction
+    if (!upstream.ok) {
+      return res.status(upstream.status === 429 ? 429 : 502).json({
+        error: upstream.status === 429 ? "groq_rate_limit" : "groq_error",
+        provider_status: upstream.status,
+        detail: data
       });
     }
 
-    // Replicate may return a still-running prediction after the synchronous wait.
-    let current = prediction;
-    const deadline = Date.now() + 220000;
-    while (current.status !== "succeeded" &&
-           current.status !== "failed" &&
-           current.status !== "canceled" &&
-           current.urls && current.urls.get &&
-           Date.now() < deadline) {
-      await new Promise(resolve => setTimeout(resolve, 2000));
-      const polled = await fetch(current.urls.get, {
-        headers: { "Authorization": `Bearer ${replicateToken}` }
-      });
-      const pollRaw = await polled.text();
-      try { current = JSON.parse(pollRaw); }
-      catch { return res.status(502).json({ error: "invalid_replicate_status", detail: pollRaw }); }
-      if (!polled.ok) {
-        return res.status(502).json({ error: "replicate_poll_error", provider_status: polled.status, detail: current });
-      }
-    }
+    const translation = data &&
+      data.choices &&
+      data.choices[0] &&
+      data.choices[0].message &&
+      typeof data.choices[0].message.content === "string"
+        ? data.choices[0].message.content.trim()
+        : "";
 
-    if (current.status !== "succeeded") {
-      return res.status(502).json({
-        error: "inference_not_completed",
-        status: current.status || "unknown",
-        detail: current.error || current
-      });
-    }
-
-    const output = current.output;
-    const translation = typeof output === "string"
-      ? output
-      : Array.isArray(output)
-        ? output.join("")
-        : output && typeof output.translation === "string"
-          ? output.translation
-          : "";
-
-    if (!translation.trim()) {
-      return res.status(502).json({ error: "invalid_model_response", detail: current });
+    if (!translation) {
+      return res.status(502).json({ error: "invalid_model_response", detail: data });
     }
 
     return res.status(200).json({
-      translation: translation.trim(),
+      translation,
       source_language: sourceLanguage,
       target_language: "vi",
-      provider: "replicate",
-      model: "lanhak/bon_ai"
+      provider: "groq",
+      model
     });
   } catch (error) {
     return res.status(502).json({ error: "upstream_unreachable", detail: error.message });
   }
 };
 
-module.exports.config = { maxDuration: 300 };
+module.exports.config = { maxDuration: 120 };
