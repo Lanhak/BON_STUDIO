@@ -1,0 +1,9 @@
+{
+  "name": "bon-ai-vercel-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Vercel API gateway for BON AI Hy-MT2 translation",
+  "engines": {
+    "node": ">=20"
+  }
+}
