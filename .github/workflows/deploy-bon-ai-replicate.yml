@@ -29,6 +29,13 @@ jobs:
           sudo chmod +x /usr/local/bin/cog
           cog --version
 
+      - name: Authenticate Cog CLI
+        env:
+          COG_TOKEN: ${{ secrets.COG_TOKEN }}
+        run: |
+          test -n "$COG_TOKEN" || (echo "Missing GitHub Actions secret COG_TOKEN. Add the token from https://replicate.com/auth/token." && exit 1)
+          printf '%s' "$COG_TOKEN" | cog login --token-stdin
+
       - name: Build and push BON AI model to Replicate
         working-directory: replicate/hy_mt2
         env:
