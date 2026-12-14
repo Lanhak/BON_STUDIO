@@ -43,10 +43,10 @@ match = re.search(r"dependencies\s*\{", app_text)
 if not match:
     raise SystemExit("App dependencies block not found")
 dependency_lines = ""
+if "onnxruntime-android" not in app_text:
     dependency_lines += "\n    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0'"
-    dependency_lines += "\\n    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0'"
+if "gson" not in app_text:
     dependency_lines += "\n    implementation 'com.google.code.gson:gson:2.10.1'"
-    dependency_lines += "\\n    implementation 'com.google.code.gson:gson:2.10.1'"
 if dependency_lines:
     app_text = app_text[:match.end()] + dependency_lines + app_text[match.end():]
 app_gradle.write_text(app_text)
