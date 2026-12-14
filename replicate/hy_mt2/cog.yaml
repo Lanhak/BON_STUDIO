@@ -10,6 +10,6 @@ build:
   python_packages:
     - requests==2.32.3
   run:
-    - git clone https://github.com/ggml-org/llama.cpp.git /src/llama.cpp && cd /src/llama.cpp && git fetch --depth=1 origin pull/19357/head:refs/remotes/origin/pr-19357 && git checkout --detach refs/remotes/origin/pr-19357 && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DLLAMA_CURL=ON && cmake --build build --config Release --parallel 2 --target llama-server && test -x build/bin/llama-server
+    - git clone https://github.com/ggml-org/llama.cpp.git /src/llama.cpp && cd /src/llama.cpp && git fetch --depth=1 origin pull/19357/head:refs/remotes/origin/pr-19357 && git checkout --detach refs/remotes/origin/pr-19357 && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DLLAMA_CURL=ON -DLLAMA_BUILD_UI=OFF -DLLAMA_BUILD_WEBUI=OFF && cmake --build build --config Release --parallel 2 --target llama-server && test -x build/bin/llama-server
 
 predict: "predict.py:Predictor"
