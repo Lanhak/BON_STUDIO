@@ -18,15 +18,16 @@ app_text = app_gradle.read_text()
 
 # Support both legacy buildscript/classpath and modern plugins DSL.
 if "kotlin-gradle-plugin" not in root_text and "org.jetbrains.kotlin.android" not in root_text:
-match = re.search(r"dependencies\s*\{", app_text)
+    match = re.search(r"(buildscript\s*\{[\s\S]*?dependencies\s*\{)", root_text)
     if match:
         root_text = root_text[:match.end()] + "\n        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.20'\n" + root_text[match.end():]
     else:
-    dependency_lines += "\n    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0'"
+        plugins = re.search(r"plugins\s*\{", root_text)
         if not plugins:
-    dependency_lines += "\n    implementation 'com.google.code.gson:gson:2.10.1'"
+            raise SystemExit("Root Gradle has neither buildscript dependencies nor plugins DSL")
         root_text = root_text[:plugins.end()] + "\n    id 'org.jetbrains.kotlin.android' version '2.1.20' apply false" + root_text[plugins.end():]
     root_gradle.write_text(root_text)
+
 
 if "kotlin-android" not in app_text and "org.jetbrains.kotlin.android" not in app_text:
     plugins = re.search(r"plugins\s*\{", app_text)
@@ -38,13 +39,13 @@ if "kotlin-android" not in app_text and "org.jetbrains.kotlin.android" not in ap
             raise SystemExit("Android application plugin declaration not found")
         app_text = app_text[:match.end()] + "\napply plugin: 'kotlin-android'" + app_text[match.end():]
 
-match = re.search(r"dependencies\\s*\\{", app_text)
+match = re.search(r"dependencies\s*\{", app_text)
 if not match:
     raise SystemExit("App dependencies block not found")
 dependency_lines = ""
-if "onnxruntime-android" not in app_text:
+    dependency_lines += "\n    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0'"
     dependency_lines += "\\n    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0'"
-if "com.google.code.gson:gson" not in app_text and "gson" not in app_text:
+    dependency_lines += "\n    implementation 'com.google.code.gson:gson:2.10.1'"
     dependency_lines += "\\n    implementation 'com.google.code.gson:gson:2.10.1'"
 if dependency_lines:
     app_text = app_text[:match.end()] + dependency_lines + app_text[match.end():]
