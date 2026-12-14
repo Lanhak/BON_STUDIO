@@ -15,6 +15,7 @@ RUN git clone https://github.com/ggml-org/llama.cpp.git /opt/llama.cpp \
     && git checkout --detach refs/remotes/origin/pr-19357 \
     && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF \
        -DGGML_CUDA=ON -DLLAMA_CURL=ON -DLLAMA_BUILD_UI=OFF \
+       -DCMAKE_EXE_LINKER_FLAGS="-L/usr/local/cuda/lib64/stubs -lcuda" \
        -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_WEBUI=OFF \
     && cmake --build build --config Release --parallel 2 --target llama-server \
     && test -x build/bin/llama-server
