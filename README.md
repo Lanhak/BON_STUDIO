@@ -1,32 +1,26 @@
-# BON STUDIO — Offline-first movie translator
+# BON STUDIO — Movie Translator
 
-BON STUDIO is being migrated to a **local-only inference architecture**. Translation, speech recognition, and dubbing are intended to run on the Android device (or an explicitly configured local Termux service), not through paid cloud inference APIs.
+BON STUDIO keeps its existing video, Whisper ASR, Korva/TTS, FFmpeg, and user-interface pipeline. The translation stage is being replaced with a local ONNX model.
 
-## Cost policy
+## Translation architecture
 
-- No Replicate, RunPod, Groq, OpenAI, or other paid inference API in the processing path.
-- No cloud GPU deployment.
-- Public source repositories and model downloads may be used, but downloading model files requires internet and storage.
-- GitHub Actions / Vercel are build and status infrastructure only; they do not run translation inference.
+- Translation: NLLB-200 distilled 600M INT8 mobile ONNX, running on-device through ONNX Runtime Android.
+- Supported source languages: Chinese (zh), English (en), Japanese (ja), Korean (ko); Vietnamese (vi) is the configured target.
+- Model download: about 658 MB, downloaded on first use to app-private storage and checked against pinned SHA-256 hashes. Model weights are not bundled in the APK.
+- Inference: local only; translation text is not sent to Groq, Replicate, RunPod, or Vercel.
+- Whisper ASR remains on the existing path and is not being rewritten in this change. If the current build uses Groq Whisper, its existing key/network requirements remain for speech recognition only.
+- Korva/TTS, FFmpeg, subtitle timing, video muxing, and UI are unchanged.
 
-## Target processing pipeline
+## Cost and privacy
 
-1. FFmpeg extracts audio and later muxes the dubbed track.
-2. whisper.cpp performs local speech recognition.
-3. Tencent Hy-MT2 1.8B 2-bit GGUF is the leading local translation candidate, through llama.cpp with the required STQ/int2 support.
-4. Korva/Supertonic or Android system TTS generates speech locally.
-5. Dialogue segments are joined across continuous speech and split at silence gaps; timing must not clip the generated speech.
+There is no paid translation inference service or cloud GPU in the translation path. The first model download requires an internet connection; after download, ONNX translation runs locally. The existing ASR path is separate and unchanged.
 
-## Current migration status
+## Model license and device requirements
 
-- [x] Disable the Vercel cloud translation endpoint.
-- [x] Remove the Replicate deployment workflow and Cog prediction package.
-- [x] Remove the RunPod deployment files.
-- [ ] Replace Groq Whisper and Groq translation in the Android source archive.
-- [ ] Integrate and validate local Hy-MT2 inference on Android/Termux arm64.
-- [ ] Verify model download, checksum, memory use, speed, long-video stability, and final audio muxing on the target phone.
-- [ ] Build and test a new APK.
+The app-side ONNX engine is adapted from the MIT-licensed [Gloss Android project](https://github.com/ADPer0705/gloss). The model weights are separately licensed CC-BY-NC-4.0 (non-commercial use only); see [third-party notices](android/onnx/THIRD_PARTY_NOTICES.md).
 
-**Important:** The migration is not complete yet. The current Android source archive still contains Groq-related build patches. Do not treat the app as offline-only until those are replaced and the APK passes the offline tests.
+The mobile-optimized model is about 658 MB on disk and was reported by its maintainer to peak around 1.4 GB RAM on a Mac benchmark. Actual speed and peak memory must still be verified on the target Samsung device. A successful APK build alone does not prove on-device translation works.
 
-See docs/OFFLINE_ONLY_MIGRATION.md for the implementation plan and model constraints.
+## Build
+
+The Android build workflow patches the existing V6 project to use the local ONNX translator while retaining the existing ASR/TTS pipeline. It builds a debug APK through GitHub Actions.
