@@ -2,6 +2,11 @@ name: Deploy BON AI to Replicate
 
 on:
   workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'replicate/hy_mt2/**'
+      - '.github/workflows/deploy-bon-ai-replicate.yml'
 
 permissions:
   contents: read
