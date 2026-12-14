@@ -14,19 +14,30 @@ if not app_gradle.is_file() or not root_gradle.is_file():
     raise SystemExit("Expected Groovy root and app build.gradle")
 
 root_text = root_gradle.read_text()
-if "kotlin-gradle-plugin" not in root_text:
+app_text = app_gradle.read_text()
+
+# Support both legacy buildscript/classpath and modern plugins DSL.
+if "kotlin-gradle-plugin" not in root_text and "org.jetbrains.kotlin.android" not in root_text:
     match = re.search(r"(buildscript\s*\{[\s\S]*?dependencies\s*\{)", root_text)
-    if not match:
-        raise SystemExit("Root Gradle dependencies block not found; refusing unsafe Kotlin plugin patch")
-    root_text = root_text[:match.end()] + "\n        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.8.22'\n" + root_text[match.end():]
+    if match:
+        root_text = root_text[:match.end()] + "\n        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.8.22'\n" + root_text[match.end():]
+    else:
+        plugins = re.search(r"plugins\s*\{", root_text)
+        if not plugins:
+            raise SystemExit("Root Gradle has neither buildscript dependencies nor plugins DSL")
+        root_text = root_text[:plugins.end()] + "\n    id 'org.jetbrains.kotlin.android' version '1.8.22' apply false" + root_text[plugins.end():]
     root_gradle.write_text(root_text)
 
-app_text = app_gradle.read_text()
 if "kotlin-android" not in app_text and "org.jetbrains.kotlin.android" not in app_text:
-    match = re.search(r"apply plugin:\s*['\"]com\.android\.application['\"]", app_text)
-    if not match:
-        raise SystemExit("Android application plugin declaration not found")
-    app_text = app_text[:match.end()] + "\napply plugin: 'kotlin-android'" + app_text[match.end():]
+    plugins = re.search(r"plugins\s*\{", app_text)
+    if plugins:
+        app_text = app_text[:plugins.end()] + "\n    id 'org.jetbrains.kotlin.android'" + app_text[plugins.end():]
+    else:
+        match = re.search(r"apply plugin:\s*['\"]com\.android\.application['\"]", app_text)
+        if not match:
+            raise SystemExit("Android application plugin declaration not found")
+        app_text = app_text[:match.end()] + "\napply plugin: 'kotlin-android'" + app_text[match.end():]
+
 if "onnxruntime-android" not in app_text:
     match = re.search(r"dependencies\s*\{", app_text)
     if not match:
