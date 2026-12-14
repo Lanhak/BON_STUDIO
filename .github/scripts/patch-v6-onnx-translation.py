@@ -38,11 +38,16 @@ if "kotlin-android" not in app_text and "org.jetbrains.kotlin.android" not in ap
             raise SystemExit("Android application plugin declaration not found")
         app_text = app_text[:match.end()] + "\napply plugin: 'kotlin-android'" + app_text[match.end():]
 
+match = re.search(r"dependencies\\s*\\{", app_text)
+if not match:
+    raise SystemExit("App dependencies block not found")
+dependency_lines = ""
 if "onnxruntime-android" not in app_text:
-    match = re.search(r"dependencies\s*\{", app_text)
-    if not match:
-        raise SystemExit("App dependencies block not found")
-    app_text = app_text[:match.end()] + "\n    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0'\n    implementation 'com.google.code.gson:gson:2.10.1'" + app_text[match.end():]
+    dependency_lines += "\\n    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0'"
+if "com.google.code.gson:gson" not in app_text and "gson" not in app_text:
+    dependency_lines += "\\n    implementation 'com.google.code.gson:gson:2.10.1'"
+if dependency_lines:
+    app_text = app_text[:match.end()] + dependency_lines + app_text[match.end():]
 app_gradle.write_text(app_text)
 
 package_dir = project / "app/src/main/java/com/bon/studio/engine/onnx"
