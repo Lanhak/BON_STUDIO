@@ -13,7 +13,12 @@ import java.security.MessageDigest
 object OnnxTranslationManager {
     private const val TAG = "BON_ONNX_TRANSLATOR"
     private const val REVISION = "c998583de40ac4331dce8e8d7254d4456696133a"
-    private const val BASE = "https://huggingface.co/ADPer/nllb-200-distilled-600M-mobile/resolve/$REVISION/"
+    // Try the community mirror first; fall back to the official Hugging Face host.
+    // The mirror is third-party and may be unavailable in some regions/networks.
+    private val BASES = listOf(
+        "https://hf-mirror.com/ADPer/nllb-200-distilled-600M-mobile/resolve/$REVISION/",
+        "https://huggingface.co/ADPer/nllb-200-distilled-600M-mobile/resolve/$REVISION/"
+    )
     private val lock = Any()
     @Volatile private var engine: NllbTranslatorEngine? = null
     private data class ModelFile(val name: String, val size: Long, val sha256: String)
@@ -96,7 +101,10 @@ object OnnxTranslationManager {
 
             // Resume interrupted transfers. Retry transient CDN/network failures without
             // discarding a valid partial file.
-            for (attempt in 1..8) {
+            for (attempt in 1..(8 * BASES.size)) {
+                val hostIndex = (attempt - 1) % BASES.size
+                val hostAttempt = (attempt - 1) / BASES.size + 1
+                val downloadBase = BASES[hostIndex]
                 var conn: HttpURLConnection? = null
                 try {
                     var offset = if (part.isFile) part.length() else 0L
@@ -115,7 +123,7 @@ object OnnxTranslationManager {
                         }
                     }
 
-                    conn = (URL(BASE + spec.name).openConnection() as HttpURLConnection).apply {
+                    conn = (URL(downloadBase + spec.name).openConnection() as HttpURLConnection).apply {
                         connectTimeout = 30000
                         readTimeout = 60000
                         instanceFollowRedirects = true
@@ -188,13 +196,13 @@ object OnnxTranslationManager {
                     }
                 } catch (e: Exception) {
                     lastError = e
-                    Log.w(TAG, "Model download attempt " + attempt + "/8 failed for " + spec.name +
-                        ": " + (e.message ?: e.javaClass.simpleName))
+                    Log.w(TAG, "Model download attempt " + hostAttempt + "/8 failed for " + spec.name +
+                        " via " + URL(downloadBase).host + ": " + (e.message ?: e.javaClass.simpleName))
                     if (e.message?.contains("SHA-256 mismatch") == true ||
                         e.message?.contains("Server sent too much data") == true) {
                         part.delete()
                     }
-                    if (attempt < 8) {
+                    if (attempt < 8 * BASES.size) {
                         try { Thread.sleep((1000L * attempt).coerceAtMost(8000L)) } catch (_: InterruptedException) {
                             Thread.currentThread().interrupt()
                             throw IllegalStateException("Model download interrupted", e)
@@ -207,7 +215,7 @@ object OnnxTranslationManager {
 
             if (!verified) {
                 throw IllegalStateException(
-                    "Unable to download " + spec.name + " after 8 attempts. " +
+                    "Unable to download " + spec.name + " after trying mirror and official host (8 attempts each). " +
                     (lastError?.message ?: "Unknown network error")
                 )
             }
