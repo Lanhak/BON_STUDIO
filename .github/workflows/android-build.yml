@@ -107,6 +107,18 @@ jobs:
           echo "----- settings files -----"
           find "$PROJECT_DIR" -maxdepth 2 \( -name 'gradle-wrapper.properties' -o -name 'gradle.properties' \) -type f -print -exec cat {} \;
 
+      - name: Configure Maven Central mirrors for rate limits
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/maven-mirrors.gradle" <<'GRADLE'
+          allprojects {
+              repositories {
+                  maven { url 'https://maven.aliyun.com/repository/central' }
+                  maven { url 'https://repo.huaweicloud.com/repository/maven/' }
+              }
+          }
+          GRADLE
+
       - name: Build debug APK (retry transient repository errors)
         shell: bash
         run: |
@@ -120,7 +132,7 @@ jobs:
           fi
           for attempt in 1 2 3 4; do
             echo "::group::Gradle build attempt $attempt/4"
-            if "${GRADLE[@]}" --no-daemon --stacktrace assembleDebug; then
+            if "${GRADLE[@]}" --no-daemon --init-script "$RUNNER_TEMP/maven-mirrors.gradle" --stacktrace assembleDebug; then
               echo "::endgroup::"
               exit 0
             else
