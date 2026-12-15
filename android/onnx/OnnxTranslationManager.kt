@@ -80,46 +80,147 @@ object OnnxTranslationManager {
 
     private fun downloadModel(dir: File) {
         if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException("Cannot create NLLB model folder")
-        val total=files.sumOf { it.size }
-        var done=0L
+        val total = files.sumOf { it.size }
+        var completed = files.filter { spec ->
+            val target = File(dir, spec.name)
+            target.isFile && target.length() == spec.size && sha256(target) == spec.sha256
+        }.sumOf { it.size }
+
         for (spec in files) {
-            val target=File(dir,spec.name)
-            if (target.isFile && target.length()==spec.size && sha256(target)==spec.sha256) { done+=spec.size; continue }
+            val target = File(dir, spec.name)
+            if (target.isFile && target.length() == spec.size && sha256(target) == spec.sha256) continue
             if (target.exists()) target.delete()
-            val part=File(dir,spec.name+".part")
-            var offset=if(part.isFile) part.length() else 0L
-            if(offset>spec.size){part.delete();offset=0L}
-            var conn: HttpURLConnection?=null
-            try {
-                conn=(URL(BASE+spec.name).openConnection() as HttpURLConnection).apply {
-                    connectTimeout=20000; readTimeout=120000
-                    setRequestProperty("User-Agent","BON-STUDIO-Android")
-                    if(offset>0L) setRequestProperty("Range","bytes=$offset-")
-                }
-                val code=conn.responseCode
-                val append=if(offset>0L && code==206) true else {
-                    if(code!=200) throw IllegalStateException("Download "+spec.name+" HTTP "+code)
-                    offset=0L; false
-                }
-                conn.inputStream.use { input ->
-                    FileOutputStream(part,append).use { output ->
-                        val buffer=ByteArray(65536)
-                        while(true) {
-                            val n=input.read(buffer); if(n<0) break
-                            if(n==0) continue
-                            output.write(buffer,0,n); done+=n
-                            if(done%(8L*1024L*1024L)<n) Log.i(TAG,"Downloading NLLB "+(done*100/total).coerceAtMost(100)+"%")
-                        }
-                        output.fd.sync()
+            val part = File(dir, spec.name + ".part")
+            var lastError: Exception? = null
+            var verified = false
+
+            // Resume interrupted transfers. Retry transient CDN/network failures without
+            // discarding a valid partial file.
+            for (attempt in 1..8) {
+                var conn: HttpURLConnection? = null
+                try {
+                    var offset = if (part.isFile) part.length() else 0L
+                    if (offset > spec.size) {
+                        part.delete()
+                        offset = 0L
                     }
+                    if (offset == spec.size) {
+                        if (sha256(part) == spec.sha256) {
+                            if (!part.renameTo(target)) throw IllegalStateException("Cannot finalize " + spec.name)
+                            verified = true
+                            break
+                        } else {
+                            part.delete()
+                            offset = 0L
+                        }
+                    }
+
+                    conn = (URL(BASE + spec.name).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 30000
+                        readTimeout = 60000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "BON-STUDIO-Android/1.1")
+                        setRequestProperty("Accept-Encoding", "identity")
+                        if (offset > 0L) setRequestProperty("Range", "bytes=" + offset + "-")
+                    }
+
+                    val code = conn.responseCode
+                    if (code == 416 && offset == spec.size) {
+                        if (sha256(part) == spec.sha256) {
+                            if (!part.renameTo(target)) throw IllegalStateException("Cannot finalize " + spec.name)
+                            verified = true
+                            break
+                        }
+                        part.delete()
+                        throw IllegalStateException("Server rejected resume range for " + spec.name)
+                    }
+
+                    val append = when (code) {
+                        206 -> {
+                            val range = conn.getHeaderField("Content-Range") ?: ""
+                            if (offset <= 0L || !range.startsWith("bytes " + offset + "-")) {
+                                part.delete()
+                                throw IllegalStateException("Invalid Content-Range for " + spec.name + ": " + range)
+                            }
+                            true
+                        }
+                        200 -> {
+                            // Some mirrors/CDNs ignore Range; restart cleanly to avoid
+                            // concatenating a second full response onto a partial file.
+                            offset = 0L
+                            false
+                        }
+                        else -> throw IllegalStateException("Download " + spec.name + " HTTP " + code)
+                    }
+
+                    conn.inputStream.use { input ->
+                        FileOutputStream(part, append).use { output ->
+                            val buffer = ByteArray(65536)
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                if (n == 0) continue
+                                if (part.length() + n > spec.size) {
+                                    throw IllegalStateException("Server sent too much data for " + spec.name)
+                                }
+                                output.write(buffer, 0, n)
+                            }
+                            output.fd.sync()
+                        }
+                    }
+
+                    val actual = part.length()
+                    if (actual == spec.size) {
+                        val digest = sha256(part)
+                        if (digest != spec.sha256) {
+                            part.delete()
+                            throw IllegalStateException("SHA-256 mismatch for " + spec.name)
+                        }
+                        if (!part.renameTo(target)) throw IllegalStateException("Cannot finalize " + spec.name)
+                        completed += spec.size
+                        Log.i(TAG, "Verified " + spec.name + " (" + (completed * 100 / total) + "% total)")
+                        verified = true
+                        break
+                    }
+
+                    if (actual < spec.size) {
+                        throw java.io.EOFException("Incomplete " + spec.name + ": " + actual + "/" + spec.size)
+                    }
+                } catch (e: Exception) {
+                    lastError = e
+                    Log.w(TAG, "Model download attempt " + attempt + "/8 failed for " + spec.name +
+                        ": " + (e.message ?: e.javaClass.simpleName))
+                    if (e.message?.contains("SHA-256 mismatch") == true ||
+                        e.message?.contains("Server sent too much data") == true) {
+                        part.delete()
+                    }
+                    if (attempt < 8) {
+                        try { Thread.sleep((1000L * attempt).coerceAtMost(8000L)) } catch (_: InterruptedException) {
+                            Thread.currentThread().interrupt()
+                            throw IllegalStateException("Model download interrupted", e)
+                        }
+                    }
+                } finally {
+                    conn?.disconnect()
                 }
-            } finally { conn?.disconnect() }
-            if(part.length()!=spec.size) throw IllegalStateException("Incomplete "+spec.name+": "+part.length()+"/"+spec.size)
-            if(sha256(part)!=spec.sha256){part.delete();throw IllegalStateException("SHA-256 mismatch for "+spec.name)}
-            if(!part.renameTo(target)) throw IllegalStateException("Cannot finalize "+spec.name)
+            }
+
+            if (!verified) {
+                throw IllegalStateException(
+                    "Unable to download " + spec.name + " after 8 attempts. " +
+                    (lastError?.message ?: "Unknown network error")
+                )
+            }
         }
-        if(!isReady(dir)) throw IllegalStateException("NLLB ONNX model files incomplete")
-        Log.i(TAG,"NLLB ONNX model downloaded and verified: "+(total/(1024*1024))+" MiB")
+
+        if (!files.all { spec ->
+                val f = File(dir, spec.name)
+                f.isFile && f.length() == spec.size && sha256(f) == spec.sha256
+            }) {
+            throw IllegalStateException("NLLB ONNX model files incomplete or checksum invalid")
+        }
+        File(dir, ".verified").writeText(REVISION)
+        Log.i(TAG, "NLLB ONNX model downloaded and verified: " + (total / (1024 * 1024)) + " MiB")
     }
 
     private fun sha256(file: File): String {
