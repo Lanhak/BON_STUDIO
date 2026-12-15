@@ -111,10 +111,10 @@ jobs:
         shell: bash
         run: |
           cat > "$RUNNER_TEMP/maven-mirrors.gradle" <<'GRADLE'
-          allprojects {
-              repositories {
-                  maven { url 'https://maven.aliyun.com/repository/central' }
-                  maven { url 'https://repo.huaweicloud.com/repository/maven/' }
+          settingsEvaluated { settings ->
+              settings.dependencyResolutionManagement.repositories {
+                  maven { url = uri('https://maven.aliyun.com/repository/central') }
+                  maven { url = uri('https://repo.huaweicloud.com/repository/maven/') }
               }
           }
           GRADLE
