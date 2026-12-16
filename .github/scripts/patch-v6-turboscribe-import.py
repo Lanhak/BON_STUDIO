@@ -101,12 +101,12 @@ activity.write_text(s)
 prep = next(root.rglob("DubbingPrepPipeline.java"))
 prep_src = prep.read_text()
 # Ensure Java collection types used by the external-SRT factory are imported.
-package_line = re.search(r"^package [^;]+;\\s*", prep_src, re.M)
+package_line = re.search(r"^package [^;]+;\s*", prep_src, re.M)
 if package_line:
     imports = ""
-    if "import java.util.ArrayList;" not in prep_src: imports += "import java.util.ArrayList;\\n"
-    if "import java.util.Collections;" not in prep_src: imports += "import java.util.Collections;\\n"
-    if imports: prep_src = prep_src[:package_line.end()] + "\\n" + imports + prep_src[package_line.end():]
+    if "import java.util.ArrayList;" not in prep_src: imports += "import java.util.ArrayList;\n"
+    if "import java.util.Collections;" not in prep_src: imports += "import java.util.Collections;\n"
+    if imports: prep_src = prep_src[:package_line.end()] + "\n" + imports + prep_src[package_line.end():]
 if "public static Result fromExternalSrt(" not in prep_src:
     factory = r'''
     public static Result fromExternalSrt(Context context, Uri video, String srtText,
