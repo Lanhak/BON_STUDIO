@@ -17,6 +17,7 @@ on:
       - '.github/scripts/patch-v6-progress-ui.py'
       - '.github/scripts/patch-v6-turboscribe-webview.py'
       - '.github/scripts/patch-v6-turboscribe-import.py'
+      - '.github/scripts/patch-v6-turboscribe-auto-import.py'
       - '.github/scripts/WhisperOnlineEngine.java'
 
 permissions:
@@ -99,6 +100,7 @@ jobs:
           python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-progress-ui.py
           python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-turboscribe-webview.py
           python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-turboscribe-import.py
+          python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-turboscribe-auto-import.py
           MODEL_INSTALLER="$PROJECT_DIR/app/src/main/java/com/bon/studio/engine/ModelInstaller.java"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Android project: $PROJECT_DIR"
