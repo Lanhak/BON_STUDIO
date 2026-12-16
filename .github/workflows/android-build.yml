@@ -113,6 +113,14 @@ jobs:
           echo "----- settings files -----"
           find "$PROJECT_DIR" -maxdepth 2 \( -name 'gradle-wrapper.properties' -o -name 'gradle.properties' \) -type f -print -exec cat {} \;
 
+      - name: Export patched MainActivity for UI redesign audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: BON-STUDIO-V6-source-audit
+          path: source/**/src/main/java/**/MainActivity.java
+          if-no-files-found: error
+          retention-days: 3
+
       - name: Configure Maven Central mirrors for rate limits
         shell: bash
         run: |
