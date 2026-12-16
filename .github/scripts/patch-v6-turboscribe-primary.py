@@ -168,6 +168,12 @@ p.write_text(s, encoding="utf-8")
 # Preselect the target language and Korva voice in the import screen.
 p = imports[0]
 s = p.read_text(encoding="utf-8")
+s = s.replace('''File outDir=getExternalFilesDir(Environment.DIRECTORY_MOVIES);
+                if(outDir==null) outDir=new File(getFilesDir(),"Movies");''',
+              '''File baseDir=getExternalFilesDir(Environment.DIRECTORY_MOVIES);
+                if(baseDir==null) baseDir=getFilesDir();
+                File outDir=new File(baseDir,"BON_STUDIO");''')
+
 s = s.replace('''        language.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,langNames));
         root.addView(language''',
               '''        language.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,langNames));
