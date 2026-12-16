@@ -100,6 +100,13 @@ activity.write_text(s)
 # Public factory in the engine package keeps Segment and Result construction internal.
 prep = next(root.rglob("DubbingPrepPipeline.java"))
 prep_src = prep.read_text()
+# Ensure Java collection types used by the external-SRT factory are imported.
+package_line = re.search(r"^package [^;]+;\\s*", prep_src, re.M)
+if package_line:
+    imports = ""
+    if "import java.util.ArrayList;" not in prep_src: imports += "import java.util.ArrayList;\\n"
+    if "import java.util.Collections;" not in prep_src: imports += "import java.util.Collections;\\n"
+    if imports: prep_src = prep_src[:package_line.end()] + "\\n" + imports + prep_src[package_line.end():]
 if "public static Result fromExternalSrt(" not in prep_src:
     factory = r'''
     public static Result fromExternalSrt(Context context, Uri video, String srtText,
@@ -273,7 +280,7 @@ public class TurboScribeImportActivity extends Activity {
                     this,videoUri,srt,lang,(stage,pct)->update(stage,12+(int)(pct*0.22))
                 );
                 File translated=prep.translatedSrt;
-                update("Đã nhận "+segments.size()+" đoạn dịch. Đang tạo giọng Korva...",35);
+                update("Đã nhận "+prep.segments.size()+" đoạn dịch. Đang tạo giọng Korva...",35);
                 DubbingRenderPipeline.RenderResult result=DubbingRenderPipeline.render(
                     this,videoUri,prep,voiceId,0.20f,lang,
                     (stage,pct)->update(stage,35+(int)(pct*0.60))
