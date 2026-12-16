@@ -34,7 +34,6 @@ p = mains[0]
 s = p.read_text(encoding="utf-8")
 s = s.replace("import com.bon.studio.engine.GroqTranslator;\n", "")
 s = s.replace("        installTurboScribeShortcut();\n", "")
-s = s.replace("Groq", "TurboScribe").replace("Whisper", "TurboScribe")
 s = s.replace('''        TextView eyebrow=text("WORKFLOW  ·  WHISPER + GROQ",10,0xFF9EF1D8,true);''',
               '''        TextView eyebrow=text("WORKFLOW  ·  TURBOSCRIBE + KORVA",10,0xFF9EF1D8,true);''')
 s = s.replace('''        hero.addView(text("Chọn video, nhận dạng lời thoại trực tuyến bằng Groq Whisper và dịch bằng Groq. Cần có mạng và API key Groq.",13,0xFFD0E2E5,false));''',
@@ -95,6 +94,32 @@ s = s.replace('''        info.addView(text("Pipeline source: giải mã video �
               '''        info.addView(text("Pipeline: TurboScribe xử lý nhận dạng và dịch → nhập SRT đã dịch → Korva TTS → trộn âm thanh gốc → AAC/MP4. TurboScribe cần Internet; Korva chạy trên thiết bị sau khi tải model.",12,MUTED,false));''')
 s = s.replace('''"Groq dịch từng đoạn"''','''"TurboScribe nhận dạng và dịch"''')
 s = s.replace('''"Dịch lần lượt từng đoạn, cập nhật % theo số đoạn"''','''"Hoàn tất bản chép và dịch phụ đề trên TurboScribe"''')
+# Repair dashboard/settings labels without changing Java identifiers.
+s = re.sub(r'        \.setMessage\("BON STUDIO cần tải model .*?";',
+    '        .setMessage("BON STUDIO cần tải model Korva về máy. TurboScribe cần Internet để nhận dạng và dịch; Korva chạy ngoại tuyến sau khi tải model.");',
+    s, count=1)
+s = re.sub(r'        hero\.addView\(text\("Chọn video,.*?\n',
+    '        hero.addView(text("Chọn video → nhận dạng và dịch trên TurboScribe → tải SRT đã dịch → Korva tạo giọng và ghép video. Không cần Groq API key.",13,0xFFD0E2E5,false));\n',
+    s, count=1)
+s = re.sub(r'        addStatusLine\(statusCard,"01".*?\n        addStatusLine\(statusCard,"03".*?;\n',
+    '        addStatusLine(statusCard,"01","TurboScribe","Nhận dạng và dịch phụ đề trực tuyến",true);\n        addStatusLine(statusCard,"02","Korva TTS","Tổng hợp giọng ngoại tuyến",ModelInstaller.isKorvaInstalled(this));\n        addStatusLine(statusCard,"03","MP4 Export","Trộn âm thanh và xuất video",ModelInstaller.isKorvaInstalled(this));\n',
+    s, count=1, flags=re.S)
+s = re.sub(r'        quick\.addView\(text\("Video  →.*?\n        quick\.addView\(text\("Quy trình đầy đủ:.*?\n',
+    '        quick.addView(text("Video → TurboScribe → SRT đã dịch → Korva → MP4",12,TEAL,true),lp(-1,dp(34)));\n        quick.addView(text("TurboScribe xử lý nhận dạng và dịch. BON STUDIO nhận SRT rồi tạo giọng Korva, trộn âm thanh gốc và xuất video.",12,MUTED,false));\n',
+    s, count=1, flags=re.S)
+s = s.replace('TextView modelState=text("TurboScribe: "+(ModelInstaller.isTurboScribeInstalled(this)?"đã cài":"chưa tải")+"  ·  Korva: "+(ModelInstaller.isKorvaInstalled(this)?"đã tải":"chưa tải/kiểm chứng"),14,Color.WHITE,true);',
+              'TextView modelState=text("Korva: "+(ModelInstaller.isKorvaInstalled(this)?"đã tải":"chưa tải/kiểm chứng"),14,Color.WHITE,true);')
+s = s.replace('modelState.setText("TurboScribe: đã cài  ·  Korva: đã tải đủ các tệp model");',
+              'modelState.setText("Korva: đã tải đủ các tệp model");')
+s = re.sub(r'        info\.addView\(text\("Pipeline source:.*?false\)\);',
+    '        info.addView(text("Pipeline: TurboScribe nhận dạng và dịch → nhập SRT đã dịch → Korva TTS → trộn âm thanh gốc → AAC/MP4. TurboScribe cần Internet; Korva chạy trên thiết bị sau khi tải model.",12,MUTED,false));',
+    s, count=1)
+s = s.replace('if(s.contains("groq whisper online"))','if(s.contains("turboscribe nhận dạng"))')
+s = s.replace('if(s.contains("whisper"))','if(s.contains("turboscribe"))')
+s = s.replace('if(s.contains("groq dịch đoạn"))','if(s.contains("turboscribe dịch đoạn"))')
+s = s.replace('if "GroqTranslator" in s or "Groq dịch" in s or "WHISPER + GROQ" in s:',
+              'if "Groq" in s or "GroqTranslator" in s or "TurboScribeTranslator" in s or "isTurboScribeInstalled" in s or "isWhisperInstalled" in s:')
+
 if "GroqTranslator" in s or "Groq dịch" in s or "WHISPER + GROQ" in s:
     raise SystemExit("Groq references remain in MainActivity after primary migration")
 p.write_text(s, encoding="utf-8")
