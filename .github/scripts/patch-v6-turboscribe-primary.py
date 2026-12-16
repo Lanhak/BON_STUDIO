@@ -109,6 +109,11 @@ s = re.sub(r'        quick\.addView\(text\("Video  →.*?\n        quick\.addVie
     s, count=1, flags=re.S)
 s = s.replace('TextView modelState=text("TurboScribe: "+(ModelInstaller.isTurboScribeInstalled(this)?"đã cài":"chưa tải")+"  ·  Korva: "+(ModelInstaller.isKorvaInstalled(this)?"đã tải":"chưa tải/kiểm chứng"),14,Color.WHITE,true);',
               'TextView modelState=text("Korva: "+(ModelInstaller.isKorvaInstalled(this)?"đã tải":"chưa tải/kiểm chứng"),14,Color.WHITE,true);')
+s = re.sub(r'TextView modelState=text\("Whisper: .*?Color\.WHITE,true\);',
+    'TextView modelState=text("Korva: "+(ModelInstaller.isKorvaInstalled(this)?"đã tải":"chưa tải/kiểm chứng"),14,Color.WHITE,true);',
+    s, count=1)
+s = s.replace('modelState.setText("Whisper: đã cài  ·  Korva: đã tải đủ các tệp model");',
+              'modelState.setText("Korva: đã tải đủ các tệp model");')
 s = s.replace('modelState.setText("TurboScribe: đã cài  ·  Korva: đã tải đủ các tệp model");',
               'modelState.setText("Korva: đã tải đủ các tệp model");')
 s = re.sub(r'        info\.addView\(text\("Pipeline source:.*?false\)\);',
