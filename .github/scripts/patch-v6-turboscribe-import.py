@@ -312,3 +312,5 @@ if "TurboScribeImportActivity" not in xml:
     manifest.write_text(xml)
 
 print("Added TurboScribe translated-SRT import into Korva/FFmpeg render pipeline.")
+
+# Trigger CI after wiring the patch into the workflow.
