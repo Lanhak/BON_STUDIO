@@ -96,10 +96,10 @@ s = s.replace('''"Groq dịch từng đoạn"''','''"TurboScribe nhận dạng v
 s = s.replace('''"Dịch lần lượt từng đoạn, cập nhật % theo số đoạn"''','''"Hoàn tất bản chép và dịch phụ đề trên TurboScribe"''')
 # Repair dashboard/settings labels without changing Java identifiers.
 s = re.sub(r'\.setMessage\("BON STUDIO cần tải model .*?"\)',
-    '        .setMessage("BON STUDIO cần tải model Korva về máy. TurboScribe cần Internet để nhận dạng và dịch; Korva chạy ngoại tuyến sau khi tải model.");',
+    '        .setMessage("BON STUDIO cần tải model Korva về máy. TurboScribe cần Internet để nhận dạng và dịch; Korva chạy ngoại tuyến sau khi tải model")',
     s, count=1)
 s = re.sub(r'        hero\.addView\(text\("Chọn video,.*?\n',
-    '        hero.addView(text("Chọn video → nhận dạng và dịch trên TurboScribe → tải SRT đã dịch → Korva tạo giọng và ghép video. Không cần Groq API key.",13,0xFFD0E2E5,false));\n',
+    '        hero.addView(text("Chọn video → nhận dạng và dịch trên TurboScribe → tải SRT đã dịch → Korva tạo giọng và ghép video. Không cần API key dịch riêng.",13,0xFFD0E2E5,false));\n',
     s, count=1)
 s = re.sub(r'        addStatusLine\(statusCard,"01".*?\n        addStatusLine\(statusCard,"03".*?;\n',
     '        addStatusLine(statusCard,"01","TurboScribe","Nhận dạng và dịch phụ đề trực tuyến",true);\n        addStatusLine(statusCard,"02","Korva TTS","Tổng hợp giọng ngoại tuyến",ModelInstaller.isKorvaInstalled(this));\n        addStatusLine(statusCard,"03","MP4 Export","Trộn âm thanh và xuất video",ModelInstaller.isKorvaInstalled(this));\n',
