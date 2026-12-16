@@ -26,9 +26,9 @@ def replace_activity_click(src, anchor, body):
             if depth == 0:
                 end = i + 1
                 break
-    if end < 0 or src[end:end+1] != ";":
+    if end < 0 or src[end:end+2] != ");":
         raise SystemExit("Could not safely locate MainActivity start click listener")
-    return src[:start] + body + src[end+1:]
+    return src[:start] + body + src[end+2:]
 
 p = mains[0]
 s = p.read_text(encoding="utf-8")
