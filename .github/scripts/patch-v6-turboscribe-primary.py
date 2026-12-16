@@ -194,4 +194,86 @@ s = s.replace('''                    this,videoUri,prep,voiceId,0.20f,lang,''',
               '''                    this,videoUri,prep,voiceId,getIntent().getFloatExtra("original_volume",0.20f),lang,''')
 p.write_text(s, encoding="utf-8")
 
+
+# Remove the dormant Groq/Whisper pipeline so it is not shipped in the APK.
+engine_files = {p.name: p for p in root.rglob("DubbingPrepPipeline.java")}
+if len(engine_files) != 1:
+    raise SystemExit("Expected one DubbingPrepPipeline.java for legacy engine cleanup")
+engine_dir = next(iter(engine_files.values())).parent
+
+prep_file = engine_dir / "DubbingPrepPipeline.java"
+prep_source = prep_file.read_text(encoding="utf-8")
+prep_start = prep_source.find("    public static Result prepare(")
+prep_end = prep_source.find("    public static Result fromExternalSrt(", prep_start)
+if prep_start < 0 or prep_end < 0:
+    raise SystemExit("Could not isolate legacy Groq preparation methods safely")
+prep_source = prep_source[:prep_start] + "    private static void report(Progress p,String stage,int percent){if(p!=null)p.onProgress(stage,percent);}\n\n" + prep_source[prep_end:]
+prep_source = prep_source.replace("/** Preparation stages: Android decode -> Whisper -> silence grouping -> Groq -> editable SRT. */",
+                                  "/** Imports TurboScribe-translated SRT and prepares the timeline for Korva rendering. */")
+prep_file.write_text(prep_source, encoding="utf-8")
+
+for legacy_name in ("GroqTranslator.java", "WhisperOnlineEngine.java", "WhisperEngine.java"):
+    legacy_file = engine_dir / legacy_name
+    if legacy_file.exists():
+        legacy_file.unlink()
+
+# The SRT timeline no longer needs the old Whisper-output parser.
+dialogue_files = list(root.rglob("DialogueSegmenter.java"))
+if len(dialogue_files) != 1:
+    raise SystemExit("Expected one DialogueSegmenter.java")
+dialogue_file = dialogue_files[0]
+dialogue_source = dialogue_file.read_text(encoding="utf-8")
+dialogue_source = dialogue_source.replace("/** Parses Whisper JNI rows and joins nearby utterances into natural dubbing blocks. */",
+                                          "/** Dialogue timeline entries used by translated SRT and Korva rendering. */")
+dialogue_source = dialogue_source.replace("    public static final long DEFAULT_SILENCE_GAP_MS = 800L;\n", "")
+parse_start = dialogue_source.find("    /** JNI format:")
+parse_end = dialogue_source.find("    public static String toSrt(", parse_start)
+if parse_start >= 0 and parse_end > parse_start:
+    dialogue_source = dialogue_source[:parse_start] + dialogue_source[parse_end:]
+dialogue_file.write_text(dialogue_source, encoding="utf-8")
+
+# Korva is the only model this TurboScribe-first app needs to download.
+model_files = list(root.rglob("ModelInstaller.java"))
+if len(model_files) != 1:
+    raise SystemExit("Expected one ModelInstaller.java")
+model_file = model_files[0]
+model_source = model_file.read_text(encoding="utf-8")
+model_source = re.sub(r'    private static final String WHISPER=.*?;\n', '', model_source, count=1)
+is_whisper_start = model_source.find("    public static boolean isWhisperInstalled(")
+is_korva_start = model_source.find("    public static boolean isKorvaInstalled(", is_whisper_start)
+if is_whisper_start >= 0 and is_korva_start > is_whisper_start:
+    model_source = model_source[:is_whisper_start] + model_source[is_korva_start:]
+model_source = model_source.replace("return isWhisperInstalled(c) && isKorvaInstalled(c);", "return isKorvaInstalled(c);")
+model_source = model_source.replace('File whisper=new File(root,"whisper"); File korva=new File(root,"korva");',
+                                    'File korva=new File(root,"korva");')
+model_source = model_source.replace("whisper.mkdirs(); onnx.mkdirs(); voices.mkdirs();", "onnx.mkdirs(); voices.mkdirs();")
+model_source = re.sub(r'\s*download\(WHISPER,new File\(whisper,"ggml-base.bin"\).*?;\n', '\n', model_source, count=1)
+model_source = model_source.replace('target.getName().equals("ggml-base.bin")?100_000_000L:', '')
+model_file.write_text(model_source, encoding="utf-8")
+
+# Remove leftover wording in the TurboScribe import screen.
+s = imports[0].read_text(encoding="utf-8")
+s = s.replace("Không chạy dịch Groq lần nữa.", "Không gọi thêm dịch vụ dịch ngoài TurboScribe.")
+imports[0].write_text(s, encoding="utf-8")
+
+# The obsolete native Whisper library is not used by the new flow.
+for native_file in root.rglob("*whisper*.so"):
+    try:
+        native_file.unlink()
+    except OSError:
+        pass
+
+legacy_java = []
+for java_file in root.rglob("*.java"):
+    content = java_file.read_text(encoding="utf-8", errors="ignore")
+    for line in content.splitlines():
+        if "Groq" in line or "groq" in line or "Whisper" in line or "whisper" in line:
+            legacy_java.append(f"{java_file}: {line.strip()}")
+if legacy_java:
+    print("Legacy Groq/Whisper Java references remain:")
+    print("\n".join(legacy_java[:40]))
+    raise SystemExit("Legacy Groq/Whisper code remains after cleanup")
+
+print("Removed GroqTranslator, WhisperOnlineEngine, WhisperEngine and the obsolete Whisper downloader. TurboScribe SRT is the only transcription/translation input.")
+
 print("TurboScribe is now the primary transcription/translation route; MainActivity no longer gates or invokes Groq. Korva rendering starts from the downloaded translated SRT.")
