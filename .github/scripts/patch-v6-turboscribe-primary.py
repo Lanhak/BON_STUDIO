@@ -37,7 +37,7 @@ s = s.replace("        installTurboScribeShortcut();\n", "")
 s = s.replace('''        TextView eyebrow=text("WORKFLOW  ·  WHISPER + GROQ",10,0xFF9EF1D8,true);''',
               '''        TextView eyebrow=text("WORKFLOW  ·  TURBOSCRIBE + KORVA",10,0xFF9EF1D8,true);''')
 s = s.replace('''        hero.addView(text("Chọn video, nhận dạng lời thoại trực tuyến bằng Groq Whisper và dịch bằng Groq. Cần có mạng và API key Groq.",13,0xFFD0E2E5,false));''',
-              '''        hero.addView(text("Chọn video → xử lý và dịch trên TurboScribe → tải SRT đã dịch → Korva tạo giọng và ghép video. Không cần Groq API key.",13,0xFFD0E2E5,false));''')
+              '''        hero.addView(text("Chọn video → xử lý và dịch trên TurboScribe → tải SRT đã dịch → Korva tạo giọng và ghép video. Không cần khóa dịch riêng.",13,0xFFD0E2E5,false));''')
 s = s.replace('''        addStatusLine(statusCard,"01","Whisper.cpp","Nhận dạng giọng nói trên thiết bị",ModelInstaller.isWhisperInstalled(this));
         addStatusLine(statusCard,"02","Groq Translate","Dịch hội thoại qua Internet",GroqTranslator.hasKey(this));
         addStatusLine(statusCard,"03","Korva TTS / MP4","Tổng hợp giọng và ghép video",ModelInstaller.isKorvaInstalled(this));''',
@@ -95,7 +95,7 @@ s = s.replace('''        info.addView(text("Pipeline source: giải mã video �
 s = s.replace('''"Groq dịch từng đoạn"''','''"TurboScribe nhận dạng và dịch"''')
 s = s.replace('''"Dịch lần lượt từng đoạn, cập nhật % theo số đoạn"''','''"Hoàn tất bản chép và dịch phụ đề trên TurboScribe"''')
 # Repair dashboard/settings labels without changing Java identifiers.
-s = re.sub(r'        \.setMessage\("BON STUDIO cần tải model .*?";',
+s = re.sub(r'\.setMessage\("BON STUDIO cần tải model .*?"\)',
     '        .setMessage("BON STUDIO cần tải model Korva về máy. TurboScribe cần Internet để nhận dạng và dịch; Korva chạy ngoại tuyến sau khi tải model.");',
     s, count=1)
 s = re.sub(r'        hero\.addView\(text\("Chọn video,.*?\n',
@@ -120,8 +120,14 @@ s = s.replace('if(s.contains("groq dịch đoạn"))','if(s.contains("turboscrib
 s = s.replace('if "GroqTranslator" in s or "Groq dịch" in s or "WHISPER + GROQ" in s:',
               'if "Groq" in s or "GroqTranslator" in s or "TurboScribeTranslator" in s or "isTurboScribeInstalled" in s or "isWhisperInstalled" in s:')
 
-if "GroqTranslator" in s or "Groq dịch" in s or "WHISPER + GROQ" in s:
-    raise SystemExit("Groq references remain in MainActivity after primary migration")
+s = s.replace("Whisper nhận dạng lời thoại", "TurboScribe nhận dạng lời thoại")
+s = s.replace("groq whisper online", "turboscribe nhận dạng")
+s = s.replace("groq dịch đoạn", "turboscribe dịch đoạn")
+legacy = [line for line in s.splitlines() if "Groq" in line or "groq" in line or "Whisper" in line or "whisper" in line]
+if legacy:
+    print("Legacy labels or identifiers remain:")
+    print("\n".join(legacy))
+    raise SystemExit("Legacy Groq/Whisper references remain in MainActivity after primary migration")
 p.write_text(s, encoding="utf-8")
 
 # Carry the selected source video and user choices through TurboScribe WebView -> SRT import.
