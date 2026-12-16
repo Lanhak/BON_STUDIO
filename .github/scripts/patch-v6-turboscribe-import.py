@@ -96,7 +96,81 @@ elif "SUBTITLE_PICKER_REQUEST &&" not in s:
     raise SystemExit("Could not patch TurboScribe onActivityResult")
 activity.write_text(s)
 
-# Import activity: parses the translated SRT, decodes source audio, and feeds Korva + FFmpeg directly.
+
+# Public factory in the engine package keeps Segment and Result construction internal.
+prep = next(root.rglob("DubbingPrepPipeline.java"))
+prep_src = prep.read_text()
+if "public static Result fromExternalSrt(" not in prep_src:
+    factory = r'''
+    public static Result fromExternalSrt(Context context, Uri video, String srtText,
+            String targetLanguage, Progress progress) throws Exception {
+        if (srtText == null || srtText.trim().isEmpty()) throw new IOException("Tệp SRT rỗng");
+        File work = new File(context.getFilesDir(), "turboscribe_import/" + System.currentTimeMillis());
+        if (!work.mkdirs() && !work.isDirectory()) throw new IOException("Không tạo được thư mục làm việc");
+        File wav = new File(work, "source.wav");
+        report(progress, "Đang tách âm thanh video gốc...", 8);
+        AndroidAudioDecoder.decodeToWav(context, video, wav);
+        ArrayList<DialogueSegmenter.Segment> segments = new ArrayList<>();
+        String normalized = srtText.replace("\r\n", "\n").replace('\r', '\n').replace("\uFEFF", "");
+        String[] blocks = normalized.split("\\n\\s*\\n");
+        for (String block : blocks) {
+            String[] lines = block.split("\\n");
+            int timeLine = -1;
+            for (int i = 0; i < lines.length; i++) if (lines[i].contains("-->")) { timeLine = i; break; }
+            if (timeLine < 0) continue;
+            String[] times = lines[timeLine].split("-->");
+            if (times.length != 2) continue;
+            long start = parseExternalSrtTime(times[0].trim());
+            long end = parseExternalSrtTime(times[1].trim().split("\\s+")[0]);
+            StringBuilder value = new StringBuilder();
+            for (int i = timeLine + 1; i < lines.length; i++) {
+                String line = lines[i].trim();
+                if (line.isEmpty()) continue;
+                if (value.length() > 0) value.append(' ');
+                value.append(line.replaceAll("<[^>]+>", "")
+                    .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">"));
+            }
+            String translated = value.toString().trim();
+            if (!translated.isEmpty() && end > start) {
+                DialogueSegmenter.Segment segment = new DialogueSegmenter.Segment(start, end, translated);
+                segment.translatedText = translated;
+                segments.add(segment);
+            }
+        }
+        Collections.sort(segments, (a,b) -> Long.compare(a.startMs,b.startMs));
+        if (segments.isEmpty()) throw new IOException("Không tìm thấy đoạn phụ đề SRT hợp lệ");
+        File sourceSrt = new File(work, "source.srt");
+        File translatedSrt = new File(work, "translated_" + targetLanguage + ".srt");
+        writeExternalSrt(sourceSrt, normalized);
+        writeExternalSrt(translatedSrt, normalized);
+        report(progress, "Đã nhập " + segments.size() + " đoạn phụ đề TurboScribe", 25);
+        return new Result(wav, sourceSrt, translatedSrt, segments.size(), segments, work);
+    }
+
+    private static long parseExternalSrtTime(String value) throws IOException {
+        try {
+            String[] parts = value.replace(',', '.').trim().split(":");
+            if (parts.length != 3) throw new IllegalArgumentException();
+            double seconds = Double.parseDouble(parts[0]) * 3600
+                + Double.parseDouble(parts[1]) * 60 + Double.parseDouble(parts[2]);
+            return Math.round(seconds * 1000);
+        } catch (Exception ex) {
+            throw new IOException("Mốc thời gian SRT không hợp lệ: " + value, ex);
+        }
+    }
+
+    private static void writeExternalSrt(File file, String text) throws IOException {
+        try (Writer writer = new OutputStreamWriter(new FileOutputStream(file), "UTF-8")) {
+            writer.write(text);
+        }
+    }
+'''
+    pos = prep_src.rfind("}")
+    if pos < 0: raise SystemExit("DubbingPrepPipeline closing brace not found")
+    prep.write_text(prep_src[:pos] + factory + "\n" + prep_src[pos:])
+
+
+# Import activity: uses the engine's public SRT factory and feeds Korva + FFmpeg directly.
 java = r'''package __PACKAGE__;
 
 import android.app.Activity;
@@ -110,7 +184,6 @@ import android.graphics.Color;
 import com.bon.studio.engine.AndroidAudioDecoder;
 import com.bon.studio.engine.DubbingPrepPipeline;
 import com.bon.studio.engine.DubbingRenderPipeline;
-import com.bon.studio.engine.DialogueSegmenter;
 import java.io.*;
 import java.nio.charset.Charset;
 import java.text.SimpleDateFormat;
@@ -194,22 +267,12 @@ public class TurboScribeImportActivity extends Activity {
             try {
                 work=new File(getFilesDir(),"turboscribe_import/"+System.currentTimeMillis());
                 if(!work.mkdirs()&&!work.isDirectory()) throw new IOException("Không tạo được thư mục làm việc");
-                File wav=new File(work,"source.wav");
-                update("Đang tách âm thanh video gốc...",8);
-                AndroidAudioDecoder.decodeToWav(this,videoUri,wav);
-
-                update("Đang đọc phụ đề dịch TurboScribe...",18);
+                update("Đang đọc phụ đề dịch TurboScribe...",12);
                 String srt=readUri(subtitleUri);
-                List<DialogueSegmenter.Segment> segments=parseSrt(srt);
-                if(segments.isEmpty()) throw new IOException("Không tìm thấy đoạn phụ đề hợp lệ trong tệp SRT");
-                File translated=new File(work,"translated_"+lang+".srt");
-                writeUtf8(translated,srt);
-                File source=new File(work,"source.srt");
-                writeUtf8(source,srt);
-
-                DubbingPrepPipeline.Result prep=new DubbingPrepPipeline.Result(
-                    wav,source,translated,segments.size(),segments,work
+                DubbingPrepPipeline.Result prep=DubbingPrepPipeline.fromExternalSrt(
+                    this,videoUri,srt,lang,(stage,pct)->update(stage,12+(int)(pct*0.22))
                 );
+                File translated=prep.translatedSrt;
                 update("Đã nhận "+segments.size()+" đoạn dịch. Đang tạo giọng Korva...",35);
                 DubbingRenderPipeline.RenderResult result=DubbingRenderPipeline.render(
                     this,videoUri,prep,voiceId,0.20f,lang,
@@ -254,41 +317,6 @@ public class TurboScribeImportActivity extends Activity {
             if(text.indexOf('\uFFFD')>=0) text=new String(bytes,Charset.forName("UTF-16"));
             return text.replace("\uFEFF","").replace("\r\n","\n").replace('\r','\n');
         }
-    }
-    private List<DialogueSegmenter.Segment> parseSrt(String srt)throws Exception {
-        ArrayList<DialogueSegmenter.Segment> out=new ArrayList<>();
-        String[] blocks=srt.split("\\n\\s*\\n");
-        for(String block:blocks) {
-            String[] lines=block.split("\\n");
-            int timeLine=-1;
-            for(int i=0;i<lines.length;i++) if(lines[i].contains("-->")){timeLine=i;break;}
-            if(timeLine<0) continue;
-            String[] times=lines[timeLine].split("-->");
-            if(times.length!=2) continue;
-            long start=parseTime(times[0].trim()),end=parseTime(times[1].trim().split("\\s+")[0]);
-            StringBuilder text=new StringBuilder();
-            for(int i=timeLine+1;i<lines.length;i++) {
-                String line=lines[i].trim();
-                if(line.isEmpty()) continue;
-                if(text.length()>0) text.append(' ');
-                text.append(line.replaceAll("<[^>]+>","").replace("&amp;","&").replace("&lt;","<").replace("&gt;",">"));
-            }
-            String value=text.toString().trim();
-            if(!value.isEmpty()&&end>start) {
-                DialogueSegmenter.Segment seg=new DialogueSegmenter.Segment(start,end,value);
-                seg.translatedText=value;
-                out.add(seg);
-            }
-        }
-        Collections.sort(out,(a,b)->Long.compare(a.startMs,b.startMs));
-        return out;
-    }
-    private long parseTime(String value)throws Exception {
-        String v=value.replace(',', '.').trim();
-        String[] p=v.split(":");
-        if(p.length!=3) throw new IOException("Thời gian SRT không hợp lệ: "+value);
-        double sec=Double.parseDouble(p[0])*3600+Double.parseDouble(p[1])*60+Double.parseDouble(p[2]);
-        return Math.round(sec*1000);
     }
     private void writeUtf8(File f,String value)throws Exception {
         try(Writer w=new OutputStreamWriter(new FileOutputStream(f),Charset.forName("UTF-8"))){w.write(value);}
