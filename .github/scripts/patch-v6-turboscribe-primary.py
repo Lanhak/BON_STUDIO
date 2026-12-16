@@ -123,6 +123,9 @@ s = s.replace('if "GroqTranslator" in s or "Groq dịch" in s or "WHISPER + GROQ
 s = s.replace("Whisper nhận dạng lời thoại", "TurboScribe nhận dạng lời thoại")
 s = s.replace("groq whisper online", "turboscribe nhận dạng")
 s = s.replace("groq dịch đoạn", "turboscribe dịch đoạn")
+s = re.sub(r'        c\.addView\(text\("Quy trình:.*?\n',
+    '        c.addView(text("Quy trình: chọn video → TurboScribe nhận dạng và dịch → tải SRT đã dịch → Korva TTS → trộn âm thanh gốc → xuất MP4.",11,MUTED,false));\n',
+    s, count=1)
 legacy = [line for line in s.splitlines() if "Groq" in line or "groq" in line or "Whisper" in line or "whisper" in line]
 if legacy:
     print("Legacy labels or identifiers remain:")
