@@ -102,7 +102,7 @@ jobs:
           python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-turboscribe-webview.py
           python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-turboscribe-import.py
           python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-turboscribe-auto-import.py
-          python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-turboscribe-primary.py
+          python3 repository/BON_STUDIO-main/.github/scripts/patch-v6-turboscribe-primary.py 2>&1 | tee bon-patch-primary.log
           MODEL_INSTALLER="$PROJECT_DIR/app/src/main/java/com/bon/studio/engine/ModelInstaller.java"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Android project: $PROJECT_DIR"
@@ -121,6 +121,15 @@ jobs:
           name: BON-STUDIO-V6-source-audit
           path: source/**/src/main/java/**/MainActivity.java
           if-no-files-found: error
+          retention-days: 3
+
+      - name: Upload patch diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BON-STUDIO-patch-diagnostics
+          path: bon-patch-primary.log
+          if-no-files-found: ignore
           retention-days: 3
 
       - name: Configure Maven Central mirrors for rate limits
