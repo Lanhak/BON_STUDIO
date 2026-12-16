@@ -123,7 +123,7 @@ public class TurboScribeActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String host = request.getUrl().getHost();
-                return host == null || !(host.equals("turboscribe.ai") || host.endsWith(".turboscribe.ai"));
+                return false; // Allow TurboScribe sign-in providers and official redirects inside the WebView.
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
