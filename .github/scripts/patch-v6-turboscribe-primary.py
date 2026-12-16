@@ -34,6 +34,7 @@ p = mains[0]
 s = p.read_text(encoding="utf-8")
 s = s.replace("import com.bon.studio.engine.GroqTranslator;\n", "")
 s = s.replace("        installTurboScribeShortcut();\n", "")
+s = s.replace("Groq", "TurboScribe").replace("Whisper", "TurboScribe")
 s = s.replace('''        TextView eyebrow=text("WORKFLOW  ·  WHISPER + GROQ",10,0xFF9EF1D8,true);''',
               '''        TextView eyebrow=text("WORKFLOW  ·  TURBOSCRIBE + KORVA",10,0xFF9EF1D8,true);''')
 s = s.replace('''        hero.addView(text("Chọn video, nhận dạng lời thoại trực tuyến bằng Groq Whisper và dịch bằng Groq. Cần có mạng và API key Groq.",13,0xFFD0E2E5,false));''',
