@@ -11,16 +11,16 @@ if len(manifests) != 1:
 
 main = mains[0]
 src = main.read_text(encoding="utf-8")
-pkg_match = re.search(r"^\\s*package\\s+([\\w.]+)\\s*;", src, re.M)
+pkg_match = re.search(r"^\s*package\s+([\w.]+)\s*;", src, re.M)
 if not pkg_match:
     raise SystemExit("Cannot determine MainActivity package")
 package = pkg_match.group(1)
 
 # Install a persistent entry point without depending on a fragile screen-layout anchor.
 if "installTurboScribeShortcut();" not in src:
-    match = re.search(r"protected\\s+void\\s+onCreate\\s*\\(\\s*Bundle\\s+\\w+\\s*\\)\\s*\\{", src)
+    match = re.search(r"protected\s+void\s+onCreate\s*\(\s*Bundle\s+\w+\s*\)\s*\{", src)
     if not match:
-        match = re.search(r"public\\s+void\\s+onCreate\\s*\\(\\s*Bundle\\s+\\w+\\s*\\)\\s*\\{", src)
+        match = re.search(r"public\s+void\s+onCreate\s*\(\s*Bundle\s+\w+\s*\)\s*\{", src)
     if not match:
         raise SystemExit("MainActivity onCreate(Bundle) not found")
     depth = 1
@@ -31,7 +31,7 @@ if "installTurboScribeShortcut();" not in src:
         i += 1
     if depth:
         raise SystemExit("Unbalanced MainActivity onCreate braces")
-    src = src[:i-1] + "\\n        installTurboScribeShortcut();\\n    " + src[i-1:]
+    src = src[:i-1] + "\n        installTurboScribeShortcut();\n    " + src[i-1:]
     method = r"""
     private void installTurboScribeShortcut() {
         final android.widget.FrameLayout host = (android.widget.FrameLayout)findViewById(android.R.id.content);
@@ -203,7 +203,7 @@ xml = manifest.read_text(encoding="utf-8")
 entry = '        <activity android:name="' + package + '.TurboScribeActivity" android:exported="false" android:configChanges="keyboard|keyboardHidden|orientation|screenSize" />'
 if "TurboScribeActivity" not in xml:
     if "</application>" not in xml: raise SystemExit("Manifest application closing tag not found")
-    xml = xml.replace("</application>", entry + "\\n    </application>", 1)
+    xml = xml.replace("</application>", entry + "\n    </application>", 1)
     manifest.write_text(xml, encoding="utf-8")
 
 print("Added TurboScribe WebView entry point, Android video file picker, retained website login session, and transcript download to Downloads/TurboScribe.")
