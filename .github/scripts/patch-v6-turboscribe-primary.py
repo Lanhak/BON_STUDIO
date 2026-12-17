@@ -217,6 +217,78 @@ for legacy_name in ("GroqTranslator.java", "WhisperOnlineEngine.java", "WhisperE
     if legacy_file.exists():
         legacy_file.unlink()
 
+# Preserve the complete final Korva line: let the audio tail continue after the
+# final video frame instead of forcing speech into the remaining source duration.
+render_files = list(root.rglob("DubbingRenderPipeline.java"))
+mixer_files = list(root.rglob("DubbingAudioMixer.java"))
+if len(render_files) != 1 or len(mixer_files) != 1:
+    raise SystemExit("Expected one dubbing render pipeline and mixer")
+render_file = render_files[0]
+render_source = render_file.read_text(encoding="utf-8")
+old_start = """                long start=Math.max(0,first.startMs);
+                StringBuilder spoken=new StringBuilder(first.translatedText.trim());"""
+new_start = """                long start=Math.max(0,first.startMs);
+                // The final line may legitimately finish after the video picture.
+                // Keep it whole and place it after the preceding voice if necessary.
+                if(i==prep.segments.size()-1 && !voiceFiles.isEmpty()) {
+                    int prev=voiceFiles.size()-1;
+                    long previousEnd=timeline.get(prev).startMs+wavDurationMs(voiceFiles.get(prev));
+                    start=Math.max(start,previousEnd+SAFETY_GAP_MS);
+                }
+                StringBuilder spoken=new StringBuilder(first.translatedText.trim());"""
+if old_start not in render_source:
+    raise SystemExit("Could not locate render start block for safe final-line scheduling")
+render_source = render_source.replace(old_start, new_start, 1)
+old_window = """                    long nextStart=(last+1<prep.segments.size())
+                            ? Math.max(start,prep.segments.get(last+1).startMs)
+                            : sourceDurationMs;
+                    long boundary=Math.min(sourceDurationMs,Math.max(start,nextStart-SAFETY_GAP_MS));
+                    long availableMs=boundary-start;"""
+new_window = """                    boolean finalLine=(last+1>=prep.segments.size());
+                    long nextStart=finalLine ? sourceDurationMs
+                            : Math.max(start,prep.segments.get(last+1).startMs);
+                    long boundary=Math.min(sourceDurationMs,Math.max(start,nextStart-SAFETY_GAP_MS));
+                    // No artificial duration limit for the final line; the mixer extends
+                    // the audio track while the MP4 holds its last video frame.
+                    long availableMs=finalLine ? Long.MAX_VALUE/4 : boundary-start;"""
+if old_window not in render_source:
+    raise SystemExit("Could not locate render timing window")
+render_source = render_source.replace(old_window, new_window, 1)
+render_file.write_text(render_source, encoding="utf-8")
+
+mixer_file = mixer_files[0]
+mixer_source = mixer_file.read_text(encoding="utf-8")
+old_samples = """            long sourceSamples=Math.max(1,Math.round(src.samples()*(double)OUTPUT_RATE/src.sampleRate));
+            long bytes=sourceSamples*2L;"""
+new_samples = """            long sourceSamples=Math.max(1,Math.round(src.samples()*(double)OUTPUT_RATE/src.sampleRate));
+            long outputSamples=sourceSamples;
+            // Extend only as far as needed to retain every complete dubbed line.
+            for(int k=0;k<segments.size();k++) {
+                try(PcmWav voice=new PcmWav(voiceWavs.get(k))) {
+                    long start=Math.max(0,segments.get(k).startMs)*OUTPUT_RATE/1000L;
+                    outputSamples=Math.max(outputSamples,start+voice.samples());
+                }
+            }
+            long bytes=outputSamples*2L;"""
+if old_samples not in mixer_source:
+    raise SystemExit("Could not locate mixer output sizing")
+mixer_source = mixer_source.replace(old_samples, new_samples, 1)
+mixer_source = mixer_source.replace("for(long base=0;base<sourceSamples;base+=block)", "for(long base=0;base<outputSamples;base+=block)", 1)
+mixer_source = mixer_source.replace("int n=(int)Math.min(block,sourceSamples-base);", "int n=(int)Math.min(block,outputSamples-base);", 1)
+mixer_source = mixer_source.replace("if(a<src.samples()) {", "if(a<src.samples()) {", 1)
+old_clip = """                    long count=voice.samples();
+                    long available=Math.max(0,sourceSamples-start);
+                    if(count>available)
+                        throw new IOException("Giọng đọc đoạn "+(k+1)+" vượt thời lượng video; từ chối cắt cụt âm thanh.");"""
+new_clip = """                    long count=voice.samples();
+                    long available=Math.max(0,outputSamples-start);
+                    if(count>available)
+                        throw new IOException("Không đủ vùng âm thanh để giữ trọn lời thoại đoạn "+(k+1)+".");"""
+if old_clip not in mixer_source:
+    raise SystemExit("Could not locate mixer clipping guard")
+mixer_source = mixer_source.replace(old_clip, new_clip, 1)
+mixer_file.write_text(mixer_source, encoding="utf-8")
+
 # The SRT timeline no longer needs the old Whisper-output parser.
 dialogue_files = list(root.rglob("DialogueSegmenter.java"))
 if len(dialogue_files) != 1:
