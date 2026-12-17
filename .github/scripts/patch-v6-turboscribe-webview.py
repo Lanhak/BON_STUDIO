@@ -169,7 +169,7 @@ public class TurboScribeActivity extends Activity {
         });
         root.addView(webView,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
-        webView.loadUrl("https://turboscribe.ai/");
+        webView.loadUrl("https://turboscribe.com/vi/");
     }
 
     private Context thisActivity(){ return this; }
@@ -205,5 +205,10 @@ if "TurboScribeActivity" not in xml:
     if "</application>" not in xml: raise SystemExit("Manifest application closing tag not found")
     xml = xml.replace("</application>", entry + "\n    </application>", 1)
     manifest.write_text(xml, encoding="utf-8")
+
+if "https://turboscribe.ai/" in activity.read_text(encoding="utf-8"):
+    raise SystemExit("Incorrect TurboScribe domain remains in generated activity")
+if "webView.loadUrl(\"https://turboscribe.com/vi/\")" not in activity.read_text(encoding="utf-8"):
+    raise SystemExit("TurboScribe WebView must open https://turboscribe.com/vi/")
 
 print("Added TurboScribe WebView entry point, Android video file picker, retained website login session, and transcript download to Downloads/TurboScribe.")
