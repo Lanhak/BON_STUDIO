@@ -225,6 +225,18 @@ if len(render_files) != 1 or len(mixer_files) != 1:
     raise SystemExit("Expected one dubbing render pipeline and mixer")
 render_file = render_files[0]
 render_source = render_file.read_text(encoding="utf-8")
+render_source = render_source.replace("private static final float MAX_GENTLE_SPEED = 1.22f;\\n    private static final float LAST_RESORT_SPEED = 1.42f;",
+                                    "private static final float MIN_KORVA_SPEED = 0.90f;\\n    private static final float MAX_KORVA_SPEED = 1.25f;")
+render_source = render_source.replace("float speed=1.0f;", "float speed=Math.max(MIN_KORVA_SPEED,Math.min(MAX_KORVA_SPEED,1.0f));")
+render_source = render_source.replace("if(speed<MAX_GENTLE_SPEED) {",
+                                    "if(speed<MAX_KORVA_SPEED) {")
+render_source = render_source.replace("Math.min(MAX_GENTLE_SPEED,Math.max(1.04f,needed))",
+                                    "Math.min(MAX_KORVA_SPEED,Math.max(MIN_KORVA_SPEED,needed))")
+render_source = render_source.replace("""                    if(speed<LAST_RESORT_SPEED) {
+                        speed=LAST_RESORT_SPEED;
+                        continue;
+                    }
+""", "")
 old_start = """                long start=Math.max(0,first.startMs);
                 StringBuilder spoken=new StringBuilder(first.translatedText.trim());"""
 new_start = """                long start=Math.max(0,first.startMs);
@@ -256,38 +268,7 @@ if old_window not in render_source:
 render_source = render_source.replace(old_window, new_window, 1)
 render_file.write_text(render_source, encoding="utf-8")
 
-mixer_file = mixer_files[0]
-mixer_source = mixer_file.read_text(encoding="utf-8")
-old_samples = """            long sourceSamples=Math.max(1,Math.round(src.samples()*(double)OUTPUT_RATE/src.sampleRate));
-            long bytes=sourceSamples*2L;"""
-new_samples = """            long sourceSamples=Math.max(1,Math.round(src.samples()*(double)OUTPUT_RATE/src.sampleRate));
-            long outputSamples=sourceSamples;
-            // Extend only as far as needed to retain every complete dubbed line.
-            for(int k=0;k<segments.size();k++) {
-                try(PcmWav voice=new PcmWav(voiceWavs.get(k))) {
-                    long start=Math.max(0,segments.get(k).startMs)*OUTPUT_RATE/1000L;
-                    outputSamples=Math.max(outputSamples,start+voice.samples());
-                }
-            }
-            long bytes=outputSamples*2L;"""
-if old_samples not in mixer_source:
-    raise SystemExit("Could not locate mixer output sizing")
-mixer_source = mixer_source.replace(old_samples, new_samples, 1)
-mixer_source = mixer_source.replace("for(long base=0;base<sourceSamples;base+=block)", "for(long base=0;base<outputSamples;base+=block)", 1)
-mixer_source = mixer_source.replace("int n=(int)Math.min(block,sourceSamples-base);", "int n=(int)Math.min(block,outputSamples-base);", 1)
-mixer_source = mixer_source.replace("if(a<src.samples()) {", "if(a<src.samples()) {", 1)
-old_clip = """                    long count=voice.samples();
-                    long available=Math.max(0,sourceSamples-start);
-                    if(count>available)
-                        throw new IOException("Giọng đọc đoạn "+(k+1)+" vượt thời lượng video; từ chối cắt cụt âm thanh.");"""
-new_clip = """                    long count=voice.samples();
-                    long available=Math.max(0,outputSamples-start);
-                    if(count>available)
-                        throw new IOException("Không đủ vùng âm thanh để giữ trọn lời thoại đoạn "+(k+1)+".");"""
-if old_clip not in mixer_source:
-    raise SystemExit("Could not locate mixer clipping guard")
-mixer_source = mixer_source.replace(old_clip, new_clip, 1)
-mixer_file.write_text(mixer_source, encoding="utf-8")
+# Keep the mixed audio duration equal to the original video; never extend the MP4 tail.
 
 # The SRT timeline no longer needs the old Whisper-output parser.
 dialogue_files = list(root.rglob("DialogueSegmenter.java"))
