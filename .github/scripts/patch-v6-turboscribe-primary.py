@@ -225,7 +225,7 @@ if len(render_files) != 1 or len(mixer_files) != 1:
     raise SystemExit("Expected one dubbing render pipeline and mixer")
 render_file = render_files[0]
 render_source = render_file.read_text(encoding="utf-8")
-render_source = render_source.replace("private static final float MAX_GENTLE_SPEED = 1.22f;\\n    private static final float LAST_RESORT_SPEED = 1.42f;",
+render_source = render_source.replace("private static final float MAX_GENTLE_SPEED = 1.22f;\n    private static final float LAST_RESORT_SPEED = 1.42f;",
                                     "private static final float MIN_KORVA_SPEED = 0.90f;\\n    private static final float MAX_KORVA_SPEED = 1.25f;")
 render_source = render_source.replace("float speed=1.0f;", "float speed=Math.max(MIN_KORVA_SPEED,Math.min(MAX_KORVA_SPEED,1.0f));")
 render_source = render_source.replace("if(speed<MAX_GENTLE_SPEED) {",
