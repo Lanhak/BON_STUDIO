@@ -262,7 +262,7 @@ new_window = """                    boolean finalLine=(last+1>=prep.segments.siz
                     long boundary=Math.min(sourceDurationMs,Math.max(start,nextStart-SAFETY_GAP_MS));
                     // No artificial duration limit for the final line; the mixer extends
                     // the audio track while the MP4 holds its last video frame.
-                    long availableMs=finalLine ? Long.MAX_VALUE/4 : boundary-start;"""
+                    long availableMs=Math.max(0,boundary-start);"""
 if old_window not in render_source:
     raise SystemExit("Could not locate render timing window")
 render_source = render_source.replace(old_window, new_window, 1)
