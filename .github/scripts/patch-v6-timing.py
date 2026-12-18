@@ -11,14 +11,14 @@ import android.net.Uri;
 import java.io.*;
 import java.util.*;
 
-/** Render dialogue on the source timeline without silently clipping speech. */
+/** Render every SRT cue, then reflow the complete dialogue timeline without clipping. */
 public final class DubbingRenderPipeline {
     public static final class RenderResult {
         public final File mp4, mixedWav;
         RenderResult(File m, File w) { mp4=m; mixedWav=w; }
     }
-    private static final float MAX_GENTLE_SPEED = 1.22f;
-    private static final float LAST_RESORT_SPEED = 1.42f;
+    private static final float MIN_KORVA_SPEED = 0.90f;
+    private static final float MAX_KORVA_SPEED = 1.25f;
     private static final long SAFETY_GAP_MS = 80L;
     private DubbingRenderPipeline() {}
 
@@ -48,109 +48,51 @@ public final class DubbingRenderPipeline {
 
         ArrayList<File> voiceFiles=new ArrayList<>();
         ArrayList<DialogueSegmenter.Segment> timeline=new ArrayList<>();
+        ArrayList<Long> originalStarts=new ArrayList<>();
         try(KorvaTtsEngine tts=new KorvaTtsEngine(context,voice)) {
-            int i=0, outputIndex=0;
-            while(i<prep.segments.size()) {
-                DialogueSegmenter.Segment first=prep.segments.get(i);
-                if(first.translatedText==null||first.translatedText.trim().isEmpty())
+            for(int i=0;i<prep.segments.size();i++) {
+                DialogueSegmenter.Segment cue=prep.segments.get(i);
+                if(cue.translatedText==null||cue.translatedText.trim().isEmpty())
                     throw new IOException("Đoạn "+(i+1)+" chưa có bản dịch");
-
-                long start=Math.max(0,first.startMs);
-                StringBuilder spoken=new StringBuilder(first.translatedText.trim());
-                int last=i;
-                File part=new File(voicesDir,String.format(Locale.US,"voice_%05d.wav",++outputIndex));
-                float speed=1.0f;
-                boolean fitted=false;
-
-                while(!fitted) {
-                    long nextStart=(last+1<prep.segments.size())
-                            ? Math.max(start,prep.segments.get(last+1).startMs)
-                            : sourceDurationMs;
-                    long boundary=Math.min(sourceDurationMs,Math.max(start,nextStart-SAFETY_GAP_MS));
-                    long availableMs=boundary-start;
-                    if(availableMs<=0)
-                        throw new IOException("Không còn khoảng thời gian để đặt lời thoại cuối video.");
-
-                    if(part.exists()) part.delete();
-                    tts.synthesizeToWav(spoken.toString(),part,speed,16,targetLanguage);
-                    long actualMs=wavDurationMs(part);
-                    if(actualMs<=availableMs) {
-                        fitted=true;
-                        break;
-                    }
-
-                    if(speed<MAX_GENTLE_SPEED) {
-                        float needed=(float)(actualMs/(double)availableMs*1.015);
-                        float adjusted=Math.min(MAX_GENTLE_SPEED,Math.max(1.04f,needed));
-                        if(adjusted>speed+0.005f) {
-                            speed=adjusted;
-                            continue;
-                        }
-                    }
-
-                    if(speed<LAST_RESORT_SPEED) {
-                        speed=LAST_RESORT_SPEED;
-                        continue;
-                    }
-                    long requiredShiftMs=Math.max(1,actualMs-availableMs+20L);
-                    if(last+1>=prep.segments.size()) {
-                        // Move the final cue earlier to fit inside the original video,
-                        // cascading earlier only the preceding voices that would overlap.
-                        long newStart=sourceDurationMs-actualMs-20L;
-                        if(newStart>=0 && newStart<start) {
-                            long cascadeStart=newStart;
-                            boolean scheduleOk=true;
-                            for(int p=voiceFiles.size()-1;p>=0;p--) {
-                                DialogueSegmenter.Segment old=timeline.get(p);
-                                long duration=wavDurationMs(voiceFiles.get(p));
-                                long latestStart=cascadeStart-SAFETY_GAP_MS-duration;
-                                if(old.startMs>latestStart) {
-                                    if(latestStart<0) { scheduleOk=false; break; }
-                                    DialogueSegmenter.Segment moved=new DialogueSegmenter.Segment(
-                                            latestStart,old.endMs,old.translatedText);
-                                    moved.translatedText=old.translatedText;
-                                    timeline.set(p,moved);
-                                    cascadeStart=latestStart;
-                                } else {
-                                    break;
-                                }
-                            }
-                            if(scheduleOk) {
-                                start=newStart;
-                                continue;
-                            }
-                        }
-                    }
-                    // For non-final cues, use only the genuine silence immediately before them.
-                    long previousEndMs=0;
-                    if(!voiceFiles.isEmpty()) {
-                        int prev=voiceFiles.size()-1;
-                        previousEndMs=timeline.get(prev).startMs+wavDurationMs(voiceFiles.get(prev));
-                    }
-                    long earliestStartMs=previousEndMs+SAFETY_GAP_MS;
-                    long shiftRoomMs=Math.max(0,start-earliestStartMs);
-                    if(shiftRoomMs>0) {
-                        long shiftMs=Math.min(shiftRoomMs,requiredShiftMs);
-                        start-=shiftMs;
-                        continue;
-                    }
-                    throw new IOException("Không thể đặt trọn lời thoại đoạn "+(i+1)+
-                            ": cần "+actualMs+" ms, còn "+availableMs+
-                            " ms ngay cả ở tốc độ tối đa 1.25x. Không cắt cụt lời; hãy rút gọn câu dịch.");
-                }
-
-                DialogueSegmenter.Segment scheduled =
-                        new DialogueSegmenter.Segment(start,prep.segments.get(last).endMs,spoken.toString());
-                scheduled.translatedText=spoken.toString();
+                long originalStart=Math.max(0,cue.startMs);
+                File part=new File(voicesDir,String.format(Locale.US,"voice_%05d.wav",i+1));
+                if(part.exists()&&!part.delete())
+                    throw new IOException("Không thể ghi đè tệp giọng đoạn "+(i+1));
+                float speed=Math.max(MIN_KORVA_SPEED,Math.min(MAX_KORVA_SPEED,1.0f));
+                tts.synthesizeToWav(cue.translatedText.trim(),part,speed,16,targetLanguage);
+                if(!part.isFile()||part.length()<44)
+                    throw new IOException("Korva không tạo được âm thanh đoạn "+(i+1));
+                DialogueSegmenter.Segment scheduled=new DialogueSegmenter.Segment(
+                        originalStart,cue.endMs,cue.translatedText.trim());
+                scheduled.translatedText=cue.translatedText.trim();
                 timeline.add(scheduled);
+                originalStarts.add(originalStart);
                 voiceFiles.add(part);
-                i=last+1;
                 if(progress!=null) {
-                    int pct=5+(int)(45.0*i/prep.segments.size());
-                    String detail=speed>1.001f?" · tốc độ "+String.format(Locale.US,"%.2fx",speed):"";
-                    progress.onProgress("Korva tạo giọng "+i+"/"+prep.segments.size()+detail,pct);
+                    int pct=5+(int)(40.0*(i+1)/prep.segments.size());
+                    progress.onProgress("Korva tạo giọng "+(i+1)+"/"+prep.segments.size(),pct);
                 }
             }
+
+            long overflow=scheduleAll(voiceFiles,timeline,originalStarts,sourceDurationMs);
+            if(overflow>0) {
+                // Re-render every cue at the allowed maximum, then reflow the whole timeline.
+                for(int i=0;i<prep.segments.size();i++) {
+                    File part=voiceFiles.get(i);
+                    if(part.exists()&&!part.delete())
+                        throw new IOException("Không thể làm mới giọng đoạn "+(i+1));
+                    DialogueSegmenter.Segment cue=prep.segments.get(i);
+                    tts.synthesizeToWav(cue.translatedText.trim(),part,MAX_KORVA_SPEED,16,targetLanguage);
+                    if(progress!=null)
+                        progress.onProgress("Tối ưu tốc độ Korva 1.25x · "+(i+1)+"/"+prep.segments.size(),
+                                45+(int)(20.0*(i+1)/prep.segments.size()));
+                }
+                overflow=scheduleAll(voiceFiles,timeline,originalStarts,sourceDurationMs);
+            }
+            if(overflow>0)
+                throw new IOException("Tổng thời lượng lời thoại vẫn vượt video "+overflow+
+                        " ms sau khi đã dời toàn bộ  "+prep.segments.size()+
+                        " đoạn và tăng tốc tối đa 1.25x. Cần rút gọn bản dịch; hệ thống không cắt lời.");
         }
 
         File mixed=new File(prep.workDir,"dub_mix_44100.wav");
@@ -163,10 +105,37 @@ public final class DubbingRenderPipeline {
         return new RenderResult(mp4,mixed);
     }
 
-    private static void appendNext(StringBuilder text,DialogueSegmenter.Segment next)throws IOException {
-        if(next.translatedText==null||next.translatedText.trim().isEmpty())
-            throw new IOException("Đoạn "+next.startMs+" ms chưa có bản dịch");
-        text.append(" ").append(next.translatedText.trim());
+    /** Place cues in order; each later cue moves right when the previous voice needs more room. */
+    private static long scheduleAll(List<File> voices,
+            ArrayList<DialogueSegmenter.Segment> timeline,List<Long> originalStarts,
+            long sourceDurationMs)throws IOException {
+        long previousEnd=0;
+        for(int i=0;i<voices.size();i++) {
+            long duration=wavDurationMs(voices.get(i));
+            long desired=originalStarts.get(i);
+            long start=Math.max(desired, i==0?0:previousEnd+SAFETY_GAP_MS);
+            DialogueSegmenter.Segment old=timeline.get(i);
+            DialogueSegmenter.Segment moved=new DialogueSegmenter.Segment(start,old.endMs,old.translatedText);
+            moved.translatedText=old.translatedText;
+            timeline.set(i,moved);
+            previousEnd=start+duration;
+        }
+        long overflow=Math.max(0,previousEnd-sourceDurationMs);
+        if(overflow>0) {
+            long earliest=timeline.get(0).startMs;
+            long shift=Math.min(overflow,earliest);
+            if(shift>0) {
+                for(int i=0;i<timeline.size();i++) {
+                    DialogueSegmenter.Segment old=timeline.get(i);
+                    DialogueSegmenter.Segment moved=new DialogueSegmenter.Segment(
+                            old.startMs-shift,old.endMs,old.translatedText);
+                    moved.translatedText=old.translatedText;
+                    timeline.set(i,moved);
+                }
+                overflow-=shift;
+            }
+        }
+        return overflow;
     }
 
     private static long wavDurationMs(File wav)throws IOException {
