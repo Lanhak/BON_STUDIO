@@ -17,8 +17,9 @@ public final class DubbingRenderPipeline {
         public final File mp4, mixedWav;
         RenderResult(File m, File w) { mp4=m; mixedWav=w; }
     }
-    private static final float MAX_GENTLE_SPEED = 1.22f;
-    private static final float LAST_RESORT_SPEED = 1.42f;
+    private static final float MIN_KORVA_SPEED = 0.90f;
+    private static final float MAX_GENTLE_SPEED = 1.25f;
+    private static final float LAST_RESORT_SPEED = 1.25f;
     private static final long SAFETY_GAP_MS = 80L;
     private DubbingRenderPipeline() {}
 
@@ -98,19 +99,19 @@ public final class DubbingRenderPipeline {
                         // cascading earlier only the preceding voices that would overlap.
                         long newStart=sourceDurationMs-actualMs-20L;
                         if(newStart>=0 && newStart<start) {
-                            long nextStart=newStart;
+                            long cascadeStart=newStart;
                             boolean scheduleOk=true;
                             for(int p=voiceFiles.size()-1;p>=0;p--) {
                                 DialogueSegmenter.Segment old=timeline.get(p);
                                 long duration=wavDurationMs(voiceFiles.get(p));
-                                long latestStart=nextStart-SAFETY_GAP_MS-duration;
+                                long latestStart=cascadeStart-SAFETY_GAP_MS-duration;
                                 if(old.startMs>latestStart) {
                                     if(latestStart<0) { scheduleOk=false; break; }
                                     DialogueSegmenter.Segment moved=new DialogueSegmenter.Segment(
                                             latestStart,old.endMs,old.translatedText);
                                     moved.translatedText=old.translatedText;
                                     timeline.set(p,moved);
-                                    nextStart=latestStart;
+                                    cascadeStart=latestStart;
                                 } else {
                                     break;
                                 }
