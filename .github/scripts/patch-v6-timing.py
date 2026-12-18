@@ -17,9 +17,8 @@ public final class DubbingRenderPipeline {
         public final File mp4, mixedWav;
         RenderResult(File m, File w) { mp4=m; mixedWav=w; }
     }
-    private static final float MIN_KORVA_SPEED = 0.90f;
-    private static final float MAX_GENTLE_SPEED = 1.25f;
-    private static final float LAST_RESORT_SPEED = 1.25f;
+    private static final float MAX_GENTLE_SPEED = 1.22f;
+    private static final float LAST_RESORT_SPEED = 1.42f;
     private static final long SAFETY_GAP_MS = 80L;
     private DubbingRenderPipeline() {}
 
