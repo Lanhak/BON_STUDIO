@@ -92,8 +92,36 @@ public final class DubbingRenderPipeline {
                         speed=LAST_RESORT_SPEED;
                         continue;
                     }
-                    // Borrow unused silence immediately before this segment before failing.
-                    // Never move earlier than the end of the previously rendered voice.
+                    long requiredShiftMs=Math.max(1,actualMs-availableMs+20L);
+                    if(last+1>=prep.segments.size()) {
+                        // Move the final cue earlier to fit inside the original video,
+                        // cascading earlier only the preceding voices that would overlap.
+                        long newStart=sourceDurationMs-actualMs-20L;
+                        if(newStart>=0 && newStart<start) {
+                            long nextStart=newStart;
+                            boolean scheduleOk=true;
+                            for(int p=voiceFiles.size()-1;p>=0;p--) {
+                                DialogueSegmenter.Segment old=timeline.get(p);
+                                long duration=wavDurationMs(voiceFiles.get(p));
+                                long latestStart=nextStart-SAFETY_GAP_MS-duration;
+                                if(old.startMs>latestStart) {
+                                    if(latestStart<0) { scheduleOk=false; break; }
+                                    DialogueSegmenter.Segment moved=new DialogueSegmenter.Segment(
+                                            latestStart,old.endMs,old.translatedText);
+                                    moved.translatedText=old.translatedText;
+                                    timeline.set(p,moved);
+                                    nextStart=latestStart;
+                                } else {
+                                    break;
+                                }
+                            }
+                            if(scheduleOk) {
+                                start=newStart;
+                                continue;
+                            }
+                        }
+                    }
+                    // For non-final cues, use only the genuine silence immediately before them.
                     long previousEndMs=0;
                     if(!voiceFiles.isEmpty()) {
                         int prev=voiceFiles.size()-1;
@@ -101,15 +129,14 @@ public final class DubbingRenderPipeline {
                     }
                     long earliestStartMs=previousEndMs+SAFETY_GAP_MS;
                     long shiftRoomMs=Math.max(0,start-earliestStartMs);
-                    long requiredShiftMs=Math.max(1,actualMs-availableMs+20L);
                     if(shiftRoomMs>0) {
                         long shiftMs=Math.min(shiftRoomMs,requiredShiftMs);
                         start-=shiftMs;
                         continue;
                     }
-                    throw new IOException("Không thể đặt trọn lời thoại đoạn cuối: cần "+actualMs+
-                            " ms, còn "+availableMs+" ms và không còn khoảng trống trước đó để dời câu. "+
-                            "Hãy rút gọn bản dịch; hệ thống không cắt cụt lời.");
+                    throw new IOException("Không thể đặt trọn lời thoại đoạn "+(i+1)+
+                            ": cần "+actualMs+" ms, còn "+availableMs+
+                            " ms ngay cả ở tốc độ tối đa 1.25x. Không cắt cụt lời; hãy rút gọn câu dịch.");
                 }
 
                 DialogueSegmenter.Segment scheduled =
