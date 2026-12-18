@@ -240,13 +240,6 @@ render_source = render_source.replace("""                    if(speed<LAST_RESOR
 old_start = """                long start=Math.max(0,first.startMs);
                 StringBuilder spoken=new StringBuilder(first.translatedText.trim());"""
 new_start = """                long start=Math.max(0,first.startMs);
-                // The final line may legitimately finish after the video picture.
-                // Keep it whole and place it after the preceding voice if necessary.
-                if(i==prep.segments.size()-1 && !voiceFiles.isEmpty()) {
-                    int prev=voiceFiles.size()-1;
-                    long previousEnd=timeline.get(prev).startMs+wavDurationMs(voiceFiles.get(prev));
-                    start=Math.max(start,previousEnd+SAFETY_GAP_MS);
-                }
                 StringBuilder spoken=new StringBuilder(first.translatedText.trim());"""
 if old_start not in render_source:
     raise SystemExit("Could not locate render start block for safe final-line scheduling")
