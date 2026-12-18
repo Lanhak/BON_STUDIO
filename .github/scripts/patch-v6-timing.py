@@ -228,10 +228,19 @@ public final class DubbingAudioMixer {
                         out.seek(44+(start+off)*2);
                         out.readFully(obuf,0,n*2);
                         ob.position(0);
+                        final long fadeInSamples=Math.max(1,OUTPUT_RATE*10L/1000L);
+                        final long fadeOutSamples=Math.max(1,OUTPUT_RATE*18L/1000L);
                         for(int i=0;i<n;i++) {
+                            long sampleIndex=off+i;
+                            double gain=1.0;
+                            if(sampleIndex<fadeInSamples)
+                                gain=Math.min(gain,(sampleIndex+1)/(double)fadeInSamples);
+                            long remain=count-sampleIndex;
+                            if(remain<=fadeOutSamples)
+                                gain=Math.min(gain,remain/(double)fadeOutSamples);
                             short bg=ob.getShort();
                             ob.position(i*2);
-                            ob.putShort((short)clamp(bg+vbuf[i]));
+                            ob.putShort((short)clamp(bg+vbuf[i]*gain));
                         }
                         out.seek(44+(start+off)*2);
                         out.write(obuf,0,n*2);
@@ -245,8 +254,12 @@ public final class DubbingAudioMixer {
         }
     }
 
+    // Soft-knee limiter prevents clicks/distortion when source and dub peaks sum.
     private static int clamp(double value) {
-        return (int)Math.max(-32768,Math.min(32767,Math.round(value)));
+        double a=Math.abs(value);
+        if(a<=28000.0) return (int)Math.round(value);
+        double limited=28000.0+2000.0*Math.tanh((a-28000.0)/2000.0);
+        return (int)Math.round(Math.copySign(Math.min(30000.0,limited),value));
     }
 }
 ''')
