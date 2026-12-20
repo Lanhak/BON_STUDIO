@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 const json = (res, status, body) => {
-  res.status(status).setHeader("Content-Type", "application/json; charset=utf-8").json(body);
+  res.status(status);\n  res.setHeader("Content-Type", "application/json; charset=utf-8");\n  return res.json(body);
 };
 const trace = () => randomUUID();
 
