@@ -4,13 +4,14 @@ const json = (res, status, body) => {
   res.status(status);\n  res.setHeader("Content-Type", "application/json; charset=utf-8");\n  return res.json(body);
 };
 const trace = () => randomUUID();
+const geminiApiKey = () => process.env.GEMINI_API_KEY || process.env.gemini_api_key;
 
 export default async function handler(req, res) {
   if (req.method === "GET") {
     return json(res, 200, {
       ok: true,
       services: {
-        gemini: Boolean(process.env.GEMINI_API_KEY),
+        gemini: Boolean(geminiApiKey()),
         pixverse: Boolean(process.env.PIXVERSE_API_KEY)
       },
       model: process.env.GEMINI_MODEL || "gemini-3.8-flash"
@@ -25,14 +26,14 @@ export default async function handler(req, res) {
 
   try {
     if (action === "script") {
-      if (!process.env.GEMINI_API_KEY) return json(res, 503, { error: "Chưa cấu hình GEMINI_API_KEY trong Vercel Environment Variables." });
+      if (!geminiApiKey()) return json(res, 503, { error: "Chưa cấu hình gemini_api_key hoặc GEMINI_API_KEY trong Vercel Environment Variables." });
       const { project, episodeNumber = 1 } = req.body || {};
       if (!project || !project.story) return json(res, 400, { error: "Thiếu dữ liệu dự án hoặc ý tưởng truyện." });
       const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
       const prompt = `Bạn là biên kịch và đạo diễn phim ngắn Trung Quốc. Viết riêng tập số ${episodeNumber} cho series sau. Bảo đảm logic nối tiếp, không tự ý đổi tên/ngoại hình nhân vật. Thể loại: ${project.genre || "Drama"}. Tên phim: ${project.title || "Untitled"}. Ý tưởng tổng: ${project.story}. Nhân vật cố định: ${JSON.stringify(project.characters || [])}. Tổng số tập: ${project.totalEpisodes || 1}. Thời lượng mục tiêu: ${project.duration || "3-5 phút"}. Hình ảnh: ${project.look || "Photorealistic Chinese drama"}. Khung hình: ${project.ratio || "9:16"}. Âm thanh: lời thoại tiếng Trung phổ thông, phân vai nam/nữ theo nhân vật; kèm bản dịch tiếng Việt. Tạo 12-24 cảnh ngắn có hành động quay được, lời thoại tự nhiên, mở đầu có hook và kết tập có cliffhanger. Chỉ trả JSON hợp lệ, không markdown, theo schema: {"episodeNumber":number,"title":string,"summary":string,"hook":string,"cliffhanger":string,"scenes":[{"sceneNumber":number,"duration":number,"location":string,"shot":string,"action":string,"videoPrompt":string,"dialogue":[{"character":string,"gender":"male|female|unknown","zh":"...","vi":"..."}]}]}. Mỗi videoPrompt viết tiếng Anh, mô tả shot/camera/acting/lighting, tránh chữ trên hình, giữ nguyên thiết kế nhân vật.`;
       const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": geminiApiKey() },
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           generationConfig: { responseMimeType: "application/json", temperature: 0.85, maxOutputTokens: 12000 }
