@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+const { randomUUID } = require("node:crypto");
 
 const json = (res, status, body) => {
   res.status(status);
@@ -8,7 +8,7 @@ const json = (res, status, body) => {
 const trace = () => randomUUID();
 const geminiApiKey = () => process.env.GEMINI_API_KEY || process.env.gemini_api_key;
 
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   if (req.method === "GET") {
     return json(res, 200, {
       ok: true,
