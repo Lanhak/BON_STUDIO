@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 const json = (res, status, body) => {
-  res.status(status);\n  res.setHeader("Content-Type", "application/json; charset=utf-8");\n  return res.json(body);
+  res.status(status);
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  return res.json(body);
 };
 const trace = () => randomUUID();
 const geminiApiKey = () => process.env.GEMINI_API_KEY || process.env.gemini_api_key;
