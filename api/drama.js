@@ -82,37 +82,46 @@ TẠO 12-24 CẢNH NGẮN. Chỉ trả JSON hợp lệ, không markdown, theo sc
 Mỗi videoPrompt viết tiếng Anh, mô tả đúng hành động của cảnh, nhân vật, shot/camera/acting/lighting; tránh chữ trên hình. Nội dung phải thể hiện rõ chủ đề gốc, không chèn cốt truyện mẫu không liên quan.`;
       const requestBody = JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 1.0, maxOutputTokens: 16000 }
+        generationConfig: { responseMimeType: "application/json", temperature: 1.0, maxOutputTokens: 9000 }
       });
       let upstream, raw = {}, model = primaryModel, lastError = "";
+      const isTemporary = (status, message) =>
+        [408, 409, 425, 429, 500, 502, 503, 504].includes(status) ||
+        /high demand|overload|temporarily unavailable|resource exhausted|try again later|capacity/i.test(String(message || ""));
       for (const candidateModel of modelsToTry) {
         model = candidateModel;
         for (let attempt = 0; attempt < 2; attempt++) {
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 35000);
           try {
             upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidateModel)}:generateContent`, {
               method: "POST",
               headers: { "Content-Type": "application/json", "x-goog-api-key": geminiApiKey() },
-              body: requestBody
+              body: requestBody,
+              signal: controller.signal
             });
             raw = await upstream.json().catch(() => ({}));
             if (upstream.ok) break;
             lastError = raw.error?.message || `Gemini HTTP ${upstream.status}`;
-            // Only retry transient overload/rate-limit/server errors; don't mask invalid keys or bad requests.
-            if (![429, 500, 502, 503, 504].includes(upstream.status)) break;
+            if (!isTemporary(upstream.status, lastError)) break;
           } catch (err) {
-            lastError = err?.message || "Gemini network error";
+            lastError = err?.name === "AbortError" ? "Gemini response timed out after 35 seconds" : (err?.message || "Gemini network error");
             upstream = null;
+          } finally {
+            clearTimeout(timeout);
           }
-          if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 800));
+          if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 700));
         }
         if (upstream?.ok) break;
-        if (upstream && ![429, 500, 502, 503, 504].includes(upstream.status)) break;
+        if (upstream && !isTemporary(upstream.status, lastError)) break;
       }
       if (!upstream?.ok) {
-        const overloaded = /high demand|overload|temporarily unavailable|resource exhausted/i.test(lastError) || [429, 500, 502, 503, 504].includes(upstream?.status);
+        const overloaded = isTemporary(upstream?.status, lastError);
         return json(res, upstream?.status || 503, {
-          error: overloaded ? "Model AI đang quá tải. BON STUDIO đã thử model dự phòng nhưng chưa thành công. Vui lòng thử lại sau." : (lastError || "Gemini request failed"),
-          provider: "gemini", attemptedModels: modelsToTry
+          error: overloaded
+            ? "Các model AI đều đang bận hoặc phản hồi quá chậm. BON STUDIO đã tự thử model dự phòng; vui lòng thử lại sau ít phút."
+            : (lastError || "Gemini request failed"),
+          provider: "gemini", attemptedModels: modelsToTry, lastAttemptError: lastError
         });
       }
       const text = raw.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
