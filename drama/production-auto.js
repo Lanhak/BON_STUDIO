@@ -19,6 +19,8 @@
     throw new Error("Đợi PixVerse quá lâu. Video ID " + videoId + " vẫn được giữ để kiểm tra lại.");
   };
   button.addEventListener("click", async () => {
+    if (!byId("pixverseKey").value.trim()) { status("Hãy nhập PixVerse API Key ở mục 02 trước."); byId("pixverseKey").focus(); return; }
+    const duration = Number(byId("videoSeconds").value) || 6;
     const epIndex = Number(byId("videoEp").value) || 0;
     const episode = project.episodes[epIndex];
     if (!episode || !Array.isArray(episode.scenes) || !episode.scenes.length) {
@@ -30,8 +32,8 @@
       status("Tất cả cảnh của tập này đã có video.");
       return;
     }
-    const estimate = missing.length + " cảnh × 5 giây × PixVerse V7 720p (khoảng 80 credits/cảnh).";
-    if (!confirm("Sẽ tạo " + estimate + "\nTổng dự kiến khoảng " + (missing.length * 80) + " credits. Tiếp tục?")) return;
+    const estimate = missing.length + " cảnh × " + duration + " giây/cảnh ở PixVerse V7 720p.";
+    if (!confirm("Sẽ tạo " + estimate + "\nCredits thực tế phụ thuộc model/chất lượng và sẽ do PixVerse tính. Tiếp tục?")) return;
     button.disabled = true;
     byId("createVideo").disabled = true;
     try {
@@ -44,7 +46,7 @@
         status("Đang gửi cảnh " + (i + 1) + "/" + episode.scenes.length + " lên PixVerse V7…");
         const created = await api({
           action: "video-create", prompt,
-          ratio: project.ratio || "9:16", duration: 5,
+          ratio: project.ratio || "9:16", duration,
           model: "v7", quality: "720p", generateAudio: true
         });
         scene.videoId = String(created.videoId);
