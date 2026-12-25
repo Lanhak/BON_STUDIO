@@ -14,7 +14,8 @@ module.exports = async function handler(req, res) {
       ok: true,
       services: {
         gemini: Boolean(geminiApiKey()),
-        pixverse: Boolean(process.env.PIXVERSE_API_KEY)
+        pixverse: Boolean(process.env.PIXVERSE_API_KEY),
+        pixverseUserKeySupported: true
       },
       model: process.env.GEMINI_MODEL || "gemini-3.8-flash",
       videoProvider: "PixVerse", videoModel: "v7"
@@ -53,13 +54,18 @@ module.exports = async function handler(req, res) {
     }
 
     if (action === "video-create") {
-      if (!process.env.PIXVERSE_API_KEY) return json(res, 503, { error: "Chưa cấu hình PIXVERSE_API_KEY trong Vercel Environment Variables." });
-      const { prompt, ratio = "9:16", duration = 5, model = "v7", quality = "720p", generateAudio = true } = req.body || {};
-      if (typeof prompt !== "string" || prompt.trim().length < 8) return json(res, 400, { error: "Prompt video quá ngắn." });
+      const pixverseKey = String(req.body?.apiKey || process.env.PIXVERSE_API_KEY || "").trim();
+      if (!pixverseKey) return json(res, 400, { error: "Hãy nhập PixVerse API Key trong giao diện trước khi tạo video." });
+      const { prompt, ratio = "9:16", duration = 6, model = "v7", quality = "720p", generateAudio = true } = req.body || {};
+      const seconds = Number(duration);
+      if (typeof prompt !== "string" || prompt.trim().length < 3) return json(res, 400, { error: "Hãy nhập chủ đề hoặc mô tả video (ít nhất 3 ký tự)." });
+      const validDuration = model === "v7" ? Number.isInteger(seconds) && seconds >= 3 && seconds <= 60
+        : ["v6", "v6-max"].includes(model) ? Number.isInteger(seconds) && seconds >= 1 && seconds <= 15 : false;
+      if (!validDuration) return json(res, 400, { error: "Thời lượng không hợp lệ với model đã chọn." });
       const upstream = await fetch("https://app-api.pixverse.ai/openapi/v2/video/text/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "API-KEY": process.env.PIXVERSE_API_KEY, "Ai-trace-id": trace() },
-        body: JSON.stringify({ prompt: prompt.trim(), aspect_ratio: ratio, duration: model === "v7" ? Math.max(3, Math.min(60, Number(duration) || 5)) : Math.max(5, Math.min(8, Number(duration) || 5)), model, quality, seed: 0, ...(model === "v7" ? { generate_audio_switch: Boolean(generateAudio) } : {}) })
+        headers: { "Content-Type": "application/json", "API-KEY": pixverseKey, "Ai-trace-id": trace() },
+        body: JSON.stringify({ prompt: prompt.trim(), aspect_ratio: ratio, duration: seconds, model, quality, seed: 0, ...(model === "v7" ? { generate_audio_switch: Boolean(generateAudio) } : {}) })
       });
       const raw = await upstream.json().catch(() => ({}));
       if (!upstream.ok || raw.ErrCode !== 0) return json(res, upstream.status || 502, { error: raw.ErrMsg || "PixVerse request failed", code: raw.ErrCode });
@@ -67,11 +73,12 @@ module.exports = async function handler(req, res) {
     }
 
     if (action === "video-status") {
-      if (!process.env.PIXVERSE_API_KEY) return json(res, 503, { error: "Chưa cấu hình PIXVERSE_API_KEY trong Vercel Environment Variables." });
+      const pixverseKey = String(req.body?.apiKey || process.env.PIXVERSE_API_KEY || "").trim();
+      if (!pixverseKey) return json(res, 400, { error: "Hãy nhập PixVerse API Key để kiểm tra video." });
       const id = String(req.body?.videoId || "").trim();
       if (!/^\d+$/.test(id)) return json(res, 400, { error: "videoId không hợp lệ." });
       const upstream = await fetch(`https://app-api.pixverse.ai/openapi/v2/video/result/${encodeURIComponent(id)}`, {
-        headers: { "API-KEY": process.env.PIXVERSE_API_KEY, "Ai-trace-id": trace() }
+        headers: { "API-KEY": pixverseKey, "Ai-trace-id": trace() }
       });
       const raw = await upstream.json().catch(() => ({}));
       if (!upstream.ok || raw.ErrCode !== 0) return json(res, upstream.status || 502, { error: raw.ErrMsg || "Không lấy được trạng thái PixVerse." });
