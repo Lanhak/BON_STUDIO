@@ -14,8 +14,8 @@ module.exports = async function handler(req, res) {
       ok: true,
       services: {
         gemini: Boolean(geminiApiKey()),
-        pixverse: Boolean(process.env.PIXVERSE_API_KEY),
-        pixverseUserKeySupported: true
+        pixverseApi: false,
+        pixverseConsumerCredits: true
       },
       model: process.env.GEMINI_MODEL || "gemini-3.8-flash",
       videoProvider: "PixVerse", videoModel: "v7"
