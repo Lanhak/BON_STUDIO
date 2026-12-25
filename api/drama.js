@@ -34,13 +34,55 @@ module.exports = async function handler(req, res) {
       const { project, episodeNumber = 1 } = req.body || {};
       if (!project || !project.story) return json(res, 400, { error: "Thiếu dữ liệu dự án hoặc ý tưởng truyện." });
       const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-      const prompt = `Bạn là biên kịch và đạo diễn phim ngắn Trung Quốc. Viết riêng tập số ${episodeNumber} cho series sau. Bảo đảm logic nối tiếp, không tự ý đổi tên/ngoại hình nhân vật. Thể loại: ${project.genre || "Drama"}. Tên phim: ${project.title || "Untitled"}. Ý tưởng tổng: ${project.story}. Nhân vật cố định: ${JSON.stringify(project.characters || [])}. Tổng số tập: ${project.totalEpisodes || 1}. Thời lượng mục tiêu: ${project.duration || "3-5 phút"}. Hình ảnh: ${project.look || "Photorealistic Chinese drama"}. Khung hình: ${project.ratio || "9:16"}. Âm thanh: lời thoại tiếng Trung phổ thông, phân vai nam/nữ theo nhân vật; kèm bản dịch tiếng Việt. Tạo 12-24 cảnh ngắn có hành động quay được, lời thoại tự nhiên, mở đầu có hook và kết tập có cliffhanger. Chỉ trả JSON hợp lệ, không markdown, theo schema: {"episodeNumber":number,"title":string,"summary":string,"hook":string,"cliffhanger":string,"scenes":[{"sceneNumber":number,"duration":number,"location":string,"shot":string,"action":string,"videoPrompt":string,"dialogue":[{"character":string,"gender":"male|female|unknown","zh":"...","vi":"..."}]}]}. Mỗi videoPrompt viết tiếng Anh, mô tả shot/camera/acting/lighting, tránh chữ trên hình, giữ nguyên thiết kế nhân vật.`;
+      const storyTopic = String(project.story || "").trim();
+      const previousEpisodes = (Array.isArray(project.episodes) ? project.episodes : [])
+        .filter(ep => Number(ep.episodeNumber || ep.number || 0) > 0 && Number(ep.episodeNumber || ep.number || 0) < Number(episodeNumber))
+        .sort((a, b) => Number(a.episodeNumber || a.number) - Number(b.episodeNumber || b.number))
+        .slice(-4)
+        .map(ep => ({
+          episodeNumber: ep.episodeNumber || ep.number,
+          title: ep.title || "",
+          summary: ep.summary || "",
+          cliffhanger: ep.cliffhanger || "",
+          keyEvents: (ep.scenes || []).slice(-5).map(scene => scene.action || scene.videoPrompt || "").filter(Boolean)
+        }));
+      const prompt = `VAI TRÒ: Bạn là biên kịch trưởng, phải sáng tạo một series riêng biệt dựa CHÍNH XÁC trên chủ đề người dùng nhập. Không được dùng một cốt truyện mẫu chung cho mọi yêu cầu.
+
+CHỦ ĐỀ GỐC CỦA NGƯỜI DÙNG (ưu tiên cao nhất, không được thay bằng ý tưởng khác):
+<USER_TOPIC>
+${storyTopic}
+</USER_TOPIC>
+
+YÊU CẦU BẮT BUỘC:
+1. Trước khi viết, xác định thể loại, bối cảnh, nhân vật chính, mục tiêu, xung đột trung tâm và bí mật/điểm ngoặt phù hợp RIÊNG với chủ đề trên. Không tự động biến mọi chủ đề thành tổng tài, tình yêu, trả thù, xuyên không hoặc gia đình giàu nghèo nếu chủ đề không yêu cầu.
+2. Tập ${episodeNumber} phải có sự kiện cụ thể gắn trực tiếp với chủ đề gốc. Tên tập, tóm tắt, hook, hành động và lời thoại đều phải phản ánh đúng chủ đề. Không viết một kịch bản chung chung có thể dùng cho chủ đề khác.
+3. Nếu chủ đề là một câu chuyện khoa học, lịch sử, hành động, hài, kinh dị, đời thường hoặc thể loại khác thì phải giữ đúng bản chất đó; không tự ý chuyển thành ngôn tình.
+4. Nếu là tập 1: mở đầu bằng một tình huống độc đáo lấy từ chủ đề, giới thiệu nhân vật và xung đột chính; không dùng lời mở đầu sáo rỗng.
+5. Nếu là tập tiếp theo: tiếp nối các sự kiện đã xảy ra, phát triển tình tiết mới, không kể lại hoặc lặp lại các cảnh/tình huống của tập trước. Không reset nhân vật hay mâu thuẫn.
+6. Mỗi tập phải có ít nhất 3 diễn biến mới, nguyên nhân-kết quả rõ ràng, nhịp phim tăng dần và cliffhanger mới; không lặp hook hoặc kết tập cũ.
+7. Giữ nhất quán tên, vai trò và ngoại hình nhân vật. Nếu chưa có hồ sơ nhân vật thì tự tạo hồ sơ phù hợp với chủ đề và duy trì xuyên suốt.
+8. Viết cảnh có thể quay được, hành động cụ thể, lời thoại tự nhiên; tránh mô tả chung chung kiểu "họ nói chuyện", "có chuyện bất ngờ xảy ra".
+
+THÔNG TIN SERIES:
+- Số tập cần viết: ${episodeNumber}/${project.totalEpisodes || 1}
+- Thể loại do người dùng chọn (nếu có): ${project.genre || "AI tự chọn theo chủ đề"}
+- Tên phim (nếu có): ${project.title || "Tự đặt tên phù hợp với chủ đề"}
+- Hồ sơ nhân vật đã có: ${JSON.stringify(project.characters || [])}
+- Các tập trước để nối mạch, tuyệt đối không lặp lại: ${JSON.stringify(previousEpisodes)}
+- Thời lượng mục tiêu: ${project.duration || "3-5 phút"}
+- Phong cách hình ảnh: ${project.look || "Photorealistic cinematic drama"}
+- Khung hình: ${project.ratio || "9:16"}
+- Âm thanh: lời thoại tiếng Trung phổ thông, phân vai nam/nữ theo nhân vật; kèm bản dịch tiếng Việt.
+
+TẠO 12-24 CẢNH NGẮN. Chỉ trả JSON hợp lệ, không markdown, theo schema:
+{"episodeNumber":number,"title":string,"summary":string,"hook":string,"cliffhanger":string,"scenes":[{"sceneNumber":number,"duration":number,"location":string,"shot":string,"action":string,"videoPrompt":string,"dialogue":[{"character":string,"gender":"male|female|unknown","zh":"...","vi":"..."}]}]}.
+Mỗi videoPrompt viết tiếng Anh, mô tả đúng hành động của cảnh, nhân vật, shot/camera/acting/lighting; tránh chữ trên hình. Nội dung phải thể hiện rõ chủ đề gốc, không chèn cốt truyện mẫu không liên quan.`;
       const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": geminiApiKey() },
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: "application/json", temperature: 0.85, maxOutputTokens: 12000 }
+          generationConfig: { responseMimeType: "application/json", temperature: 1.0, maxOutputTokens: 16000 }
         })
       });
       const raw = await upstream.json().catch(() => ({}));
