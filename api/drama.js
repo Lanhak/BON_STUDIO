@@ -34,7 +34,7 @@ module.exports = async function handler(req, res) {
       const { project, episodeNumber = 1 } = req.body || {};
       if (!project || !project.story) return json(res, 400, { error: "Thiếu dữ liệu dự án hoặc ý tưởng truyện." });
       const primaryModel = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-      const fallbackModels = (process.env.GEMINI_FALLBACK_MODELS || "gemini-2.5-flash")
+      const fallbackModels = (process.env.GEMINI_FALLBACK_MODELS || "gemini-3.5-flash-lite,gemini-3.1-flash-lite")
         .split(",").map(x => x.trim()).filter(Boolean);
       const modelsToTry = [...new Set([primaryModel, ...fallbackModels])];
       const storyTopic = String(project.story || "").trim();
